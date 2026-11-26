@@ -116,7 +116,6 @@ private struct FunctionsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var patchStore: PatchProjectStore
     @EnvironmentObject private var repositoryStore: PackageRepositoryStore
-    @State private var selectedProject: PatchProject?
 
     var body: some View {
         NavigationStack {
@@ -138,7 +137,7 @@ private struct FunctionsView: View {
             }
             .navigationTitle("Functions")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(item: $selectedProject) { project in
+            .navigationDestination(for: PatchProject.self) { project in
                 PatchDetailView(project: project)
             }
         }
@@ -182,9 +181,7 @@ private struct FunctionsView: View {
                 }
             } else {
                 ForEach(groupedApps(from: projects), id: \.id) { app in
-                    Button {
-                        selectedProject = app.project
-                    } label: {
+                    NavigationLink(value: app.project) {
                         HStack(spacing: 14) {
                             AppIconView(bundleID: app.bundleID)
                             VStack(alignment: .leading, spacing: 5) {
