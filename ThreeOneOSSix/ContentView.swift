@@ -910,6 +910,8 @@ private struct KeyActivationView: View {
     @State private var key = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var pendingUpdateURL: URL?
+    @State private var isOpeningUpdate = false
     @State private var showNotice = false
     @State private var noticeMessage = ""
     @State private var noticeURL: URL?
@@ -979,6 +981,31 @@ private struct KeyActivationView: View {
                             .foregroundStyle(RoboTheme.red)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
+
+                        if errorMessage == "UPDATE REQUIRED" {
+                            if let updateURL = pendingUpdateURL {
+                                Button {
+                                    openUpdate(url: updateURL)
+                                } label: {
+                                    Text(isOpeningUpdate ? "Opening Update..." : "Download & Install Update")
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 14)
+                                        .background(
+                                            RoboTheme.red,
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        )
+                                }
+                                .disabled(isOpeningUpdate)
+                                .padding(.horizontal)
+                            } else {
+                                Text("The server did not provide an update download link.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                        }
                     }
                     Spacer(minLength: 40)
                 }
@@ -1013,6 +1040,7 @@ private struct KeyActivationView: View {
                 // automatically before entering the main app.
                 if result.updateRequired {
                     await MainActor.run {
+                        pendingUpdateURL = result.updateURL
                         isLoading = false
                         errorMessage = "UPDATE REQUIRED"
                     }
@@ -1040,6 +1068,15 @@ private struct KeyActivationView: View {
                     isLoading = false
                     errorMessage = error.localizedDescription
                 }
+            }
+        }
+    }
+
+    private func openUpdate(url: URL) {
+        isOpeningUpdate = true
+        UIApplication.shared.open(url) { _ in
+            Task { @MainActor in
+                isOpeningUpdate = false
             }
         }
     }
