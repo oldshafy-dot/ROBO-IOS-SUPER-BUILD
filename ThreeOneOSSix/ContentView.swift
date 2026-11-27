@@ -1476,7 +1476,7 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.s
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        let deviceID = UIDevice.current.identifierForVendor?.uuidString ?? ""
+        let deviceID = await UIDevice.current.identifierForVendor?.uuidString ?? ""
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "key": trimmedKey,
             "device_id": deviceID,
@@ -1631,7 +1631,25 @@ private struct RoboOnlinePackage: Identifiable, Hashable {
     let description: String
     let version: String
     let bundleID: String?
-    let category: String = ""
+    let category: String
+
+    init(
+        id: String,
+        appName: String,
+        name: String,
+        description: String,
+        version: String,
+        bundleID: String?,
+        category: String = ""
+    ) {
+        self.id = id
+        self.appName = appName
+        self.name = name
+        self.description = description
+        self.version = version
+        self.bundleID = bundleID
+        self.category = category
+    }
 }
 
 
