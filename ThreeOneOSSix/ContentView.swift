@@ -393,49 +393,6 @@ private struct OnlinePatchDetailView: View {
                         }
                     }
 
-                    if updateRequired {
-                        TransparentBanner {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("UPDATE REQUIRED")
-                                    .font(.caption.weight(.bold))
-                                    .tracking(1.3)
-                                    .foregroundStyle(RoboTheme.red)
-
-                                Text(updateName.isEmpty ? "ROBO iOS Update" : updateName)
-                                    .font(.title3.weight(.bold))
-
-                                if !updateVersion.isEmpty {
-                                    Text("Version \(updateVersion)")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Text("A required update is available. Please update before continuing.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-
-                                Button {
-                                    guard let updateURL else {
-                                        errorMessage = "The server did not provide an update download URL."
-                                        return
-                                    }
-                                    UIApplication.shared.open(updateURL)
-                                } label: {
-                                    Text("Download & Install")
-                                        .font(.headline.weight(.semibold))
-                                        .foregroundStyle(.white)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 14)
-                                        .background(
-                                            RoboTheme.red,
-                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        )
-                                }
-                            }
-                            .padding(18)
-                        }
-                    }
-
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.footnote)
@@ -822,6 +779,49 @@ private struct KeyActivationView: View {
                             .disabled(isLoading || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                         .padding(18)
+                    }
+
+                    if updateRequired {
+                        TransparentBanner {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("UPDATE REQUIRED")
+                                    .font(.caption.weight(.bold))
+                                    .tracking(1.3)
+                                    .foregroundStyle(RoboTheme.red)
+
+                                Text(updateName.isEmpty ? "ROBO iOS Update" : updateName)
+                                    .font(.title3.weight(.bold))
+
+                                if !updateVersion.isEmpty {
+                                    Text("Version \(updateVersion)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Text("A required update is available. Please update before continuing.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+
+                                Button {
+                                    guard let updateURL else {
+                                        errorMessage = "The server did not provide an update download URL."
+                                        return
+                                    }
+                                    UIApplication.shared.open(updateURL)
+                                } label: {
+                                    Text("Download & Install")
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 14)
+                                        .background(
+                                            RoboTheme.red,
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        )
+                                }
+                            }
+                            .padding(18)
+                        }
                     }
 
                     Text("ROBO iOS information")
