@@ -15,24 +15,7 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if startupUpdateChecking {
-                StartupUpdateGateView(
-                    update: nil,
-                    isChecking: true,
-                    onDownload: {},
-                    onRetry: checkStartupUpdate
-                )
-            } else if let update = startupUpdate, update.required {
-                StartupUpdateGateView(
-                    update: update,
-                    isChecking: false,
-                    onDownload: {
-                        guard let url = update.url else { return }
-                        UIApplication.shared.open(url)
-                    },
-                    onRetry: checkStartupUpdate
-                )
-            } else if !activated {
+            if !activated {
                 KeyActivationView {
                     activated = true
                 }
@@ -42,31 +25,6 @@ struct ContentView: View {
         }
         .tint(RoboTheme.red)
         .preferredColorScheme(nil)
-        .task {
-            checkStartupUpdate()
-        }
-    }
-
-    private func checkStartupUpdate() {
-        guard !startupUpdateChecking else { return }
-        startupUpdateChecking = true
-
-        Task {
-            do {
-                let result = try await RoboAPI.startupUpdate()
-                await MainActor.run {
-                    startupUpdate = result
-                    startupUpdateChecking = false
-                    startupUpdateChecked = !result.required
-                }
-            } catch {
-                await MainActor.run {
-                    startupUpdateChecking = false
-                    startupUpdate = nil
-                    startupUpdateChecked = true
-                }
-            }
-        }
     }
 
     private var mainTabs: some View {
@@ -1046,10 +1004,22 @@ private struct KeyActivationView: View {
             do {
                 let result = try await RoboAPI.activate(key: key)
 
-                // Optional online updates are fetched automatically after the
-                // license has been verified. The user does not need to press
-                // an update button for a non-required update.
-                if !result.updateRequired, let updateURL = result.updateURL {
+                await MainActor.run {
+                    errorMessage = nil
+                }
+
+                // Only check online update metadata AFTER license verification.
+                // Required updates block access; optional updates are downloaded
+                // automatically before entering the main app.
+                if result.updateRequired {
+                    await MainActor.run {
+                        isLoading = false
+                        errorMessage = "UPDATE REQUIRED"
+                    }
+                    return
+                }
+
+                if let updateURL = result.updateURL {
                     await MainActor.run {
                         errorMessage = "License verified. Downloading update..."
                     }
