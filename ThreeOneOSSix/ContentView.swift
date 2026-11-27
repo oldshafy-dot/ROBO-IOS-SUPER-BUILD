@@ -15,21 +15,7 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if activated {
-                mainTabs
-            } else if !startupUpdateChecked {
-                StartupUpdateView(
-                    isChecking: $startupUpdateChecking,
-                    update: startupUpdate,
-                    onContinue: {
-                        startupUpdateChecked = true
-                    }
-                )
-            } else {
-                KeyActivationView {
-                    activated = true
-                }
-            }
+            mainTabs
         }
         .tint(RoboTheme.red)
         .preferredColorScheme(nil)
