@@ -676,7 +676,6 @@ private struct OnlinePatchDetailView: View {
         errorMessage = nil
         Task {
             do {
-                try await RoboAPI.requestWritePermit()
                 _ = try DevicePatchService.apply(project: project)
                 await MainActor.run { isBusy = false }
                 log("patch: applied \(project.name)")
@@ -702,7 +701,6 @@ private struct OnlinePatchDetailView: View {
 
         Task {
             do {
-                try await RoboAPI.requestWritePermit()
 
                 if !allowChangedTargets {
                     let inspection = try DevicePatchService.inspectRestore(receipt: receipt)
