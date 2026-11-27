@@ -3,19 +3,19 @@ import UIKit
 import CryptoKit
 
 struct ContentView: View {
-    @EnvironmentObject private var patchStore: PatchProjectStore
-    @EnvironmentObject private var repositoryStore: PackageRepositoryStore
     @AppStorage("robo.activated") private var activated = false
+    @AppStorage("robo.licenseKey") private var licenseKey = ""
+    @AppStorage("robo.licenseKey") private var licenseKey = ""
     @AppStorage("robo.maskedKey") private var maskedKey = ""
     @AppStorage("robo.expiresAt") private var expiresAtString = ""
     @State private var selectedTab = 0
-    @State private var startupUpdateChecked = false
-    @State private var startupUpdateChecking = false
-    @State private var startupUpdate: RoboAPI.StartupUpdate?
+    @State private var isVerifyingLicense = true
 
     var body: some View {
         Group {
-            if !activated {
+            if isVerifyingLicense {
+                LicenseVerificationGateView()
+            } else if !activated {
                 KeyActivationView {
                     activated = true
                 }
@@ -25,6 +25,9 @@ struct ContentView: View {
         }
         .tint(RoboTheme.red)
         .preferredColorScheme(.dark)
+        .task {
+            await verifySavedLicenseOnLaunch()
+        }
     }
 
     private var mainTabs: some View {
@@ -38,6 +41,7 @@ struct ContentView: View {
                 expiresAtString: expiresAtString,
                 onSignOut: {
                     activated = false
+                    licenseKey = ""
                     maskedKey = ""
                     expiresAtString = ""
                     UserDefaults.standard.removeObject(forKey: "robo.accessToken")
@@ -50,6 +54,62 @@ struct ContentView: View {
             LogsBackgroundView()
                 .tabItem { Label("Logs", systemImage: "text.alignleft") }
                 .tag(2)
+        }
+    }
+
+    @MainActor
+    private func verifySavedLicenseOnLaunch() async {
+        guard activated else {
+            isVerifyingLicense = false
+            return
+        }
+
+        guard !licenseKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            activated = false
+            maskedKey = ""
+            expiresAtString = ""
+            isVerifyingLicense = false
+            return
+        }
+
+        do {
+            let result = try await RoboAPI.activate(key: licenseKey)
+            maskedKey = result.maskedKey
+            expiresAtString = result.expiresAt
+            isVerifyingLicense = false
+        } catch {
+            activated = false
+            maskedKey = ""
+            expiresAtString = ""
+            isVerifyingLicense = false
+        }
+    }
+}
+
+private struct LicenseVerificationGateView: View {
+    var body: some View {
+        ZStack {
+            Color(uiColor: .systemBackground).ignoresSafeArea()
+            StarField().ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                ProgressView()
+                    .tint(RoboTheme.red)
+                    .scaleEffect(1.2)
+
+                Text("ROBO iOS")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+
+                Text("Verifying license...")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+
+                Text("Checking your license and device binding before entry.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(28)
         }
     }
 }
@@ -198,9 +258,6 @@ private struct TransparentBanner<Content: View>: View {
 // MARK: - Functions
 
 private struct FunctionsView: View {
-    @EnvironmentObject private var patchStore: PatchProjectStore
-    @StateObject private var onlineStore = RoboOnlineContentStore()
-
     var body: some View {
         NavigationStack {
             ZStack {
@@ -209,65 +266,29 @@ private struct FunctionsView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        bannerPlaceholder
-
-                        HStack {
-                            Text("SELECT APP")
-                                .font(.caption.weight(.bold))
-                                .tracking(1.4)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if onlineStore.isLoading {
-                                ProgressView()
-                            } else {
-                                Button {
-                                    onlineStore.refresh()
-                                } label: {
-                                    Image(systemName: "arrow.clockwise")
-                                        .font(.subheadline.weight(.semibold))
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(RoboTheme.red)
-                            }
+                        TransparentBanner {
+                            Color.clear.frame(height: 190)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 190)
+                        .accessibilityLabel("Banner video area")
 
-                        if let notice = onlineStore.notice, notice.enabled {
-                            TransparentBanner {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("ROBO NOTICE")
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(RoboTheme.red)
-                                    Text(notice.message)
-                                        .font(.subheadline)
-                                    if let url = URL(string: notice.url), !notice.url.isEmpty {
-                                        Button("Open Notice") {
-                                            UIApplication.shared.open(url)
-                                        }
-                                        .font(.caption.weight(.semibold))
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(16)
-                            }
-                        }
+                        Text("SELECT APP")
+                            .font(.caption.weight(.bold))
+                            .tracking(1.4)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if let errorMessage = onlineStore.errorMessage {
-                            TransparentBanner {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("ONLINE CONTENT UNAVAILABLE")
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(RoboTheme.red)
-                                    Text(errorMessage)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(16)
-                            }
-                        }
+                        OnlineAppSelectionCard(
+                            title: "Free Fire",
+                            subtitle: "Online patches",
+                            category: "free_fire_india"
+                        )
 
-                        appList
+                        OnlineAppSelectionCard(
+                            title: "Free Fire Max",
+                            subtitle: "Online patches",
+                            category: "pubg_mobile"
+                        )
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
@@ -275,78 +296,152 @@ private struct FunctionsView: View {
             }
             .navigationTitle("Functions")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: RoboOnlinePackage.self) { package in
-                OnlinePatchDetailView(package: package)
-            }
-            .task {
-                onlineStore.refreshIfNeeded()
-            }
         }
     }
+}
 
-    private var bannerPlaceholder: some View {
-        TransparentBanner {
-            Color.clear.frame(height: 190)
-        }
-        .frame(height: 190)
-        .accessibilityLabel("Banner video area")
-    }
+private struct OnlineAppSelectionCard: View {
+    let title: String
+    let subtitle: String
+    let category: String
 
-    private var appList: some View {
-        VStack(spacing: 12) {
-            if onlineStore.packages.isEmpty {
-                TransparentBanner {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("No apps available")
-                            .font(.headline)
-                        Text(
-                            onlineStore.isLoading
-                                ? "Loading the latest online content..."
-                                : "No apps or patches are currently published."
-                        )
+    var body: some View {
+        NavigationLink {
+            OnlineAppDetailView(appName: title, category: category)
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(.primary.opacity(0.07))
+                    Image(systemName: "gamecontroller.fill")
+                        .font(.system(size: 23, weight: .semibold))
+                        .foregroundStyle(RoboTheme.red)
+                }
+                .frame(width: 58, height: 58)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(18)
                 }
-            } else {
-                ForEach(onlineStore.packages) { package in
-                    NavigationLink(value: package) {
-                        HStack(spacing: 14) {
-                            AppIconView(bundleID: package.bundleID ?? package.id)
 
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(package.appName)
-                                    .font(.headline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text(package.name)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(.primary.opacity(0.07), lineWidth: 0.6)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct OnlineAppDetailView: View {
+    let appName: String
+    let category: String
+
+    @State private var packages: [RoboOnlinePackage] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+
+    var body: some View {
+        ZStack {
+            Color(uiColor: .systemBackground).ignoresSafeArea()
+            StarField().ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    TransparentBanner {
+                        Color.clear.frame(height: 150)
+                    }
+                    .frame(height: 150)
+
+                    Text(appName)
+                        .font(.title2.weight(.bold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Text("ONLINE PATCHES")
+                        .font(.caption.weight(.bold))
+                        .tracking(1.2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if isLoading {
+                        ProgressView()
+                            .tint(RoboTheme.red)
+                            .padding(.vertical, 30)
+                    } else if packages.isEmpty {
+                        TransparentBanner {
+                            VStack(spacing: 7) {
+                                Text("No patches available")
+                                    .font(.headline)
+                                Text(errorMessage ?? "No available patches were returned by the server.")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                                if !package.version.isEmpty {
-                                    Text("Version \\(package.version)")
-                                        .font(.caption)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(18)
+                        }
+                    } else {
+                        ForEach(packages) { package in
+                            NavigationLink {
+                                OnlinePatchDetailView(package: package)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(package.name)
+                                            .font(.headline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        if !package.description.isEmpty {
+                                            Text(package.description)
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2)
+                                        }
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.bold))
                                         .foregroundStyle(.secondary)
                                 }
+                                .padding(16)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                        .stroke(.primary.opacity(0.07), lineWidth: 0.6)
+                                )
                             }
-
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
+                            .buttonStyle(.plain)
                         }
-                        .padding(16)
                     }
-                    .buttonStyle(.plain)
-                    .background(Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(.primary.opacity(0.07), lineWidth: 0.6)
-                    )
                 }
+                .padding(16)
             }
         }
+        .navigationTitle(appName)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loadPatches() }
+    }
+
+    private func loadPatches() async {
+        isLoading = true
+        errorMessage = nil
+        do {
+            packages = try await RoboAPI.fetchPatchPackages(category: category, appName: appName)
+        } catch {
+            packages = []
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
     }
 }
 
@@ -533,7 +628,7 @@ private struct OnlinePatchDetailView: View {
         errorMessage = nil
         Task {
             do {
-                let data = try await RoboAPI.downloadPackage(id: package.id)
+                let data = try await RoboAPI.downloadPackage(id: package.id, category: package.category)
                 let origin = PatchPackageOrigin(
                     repositoryName: "ROBO Online",
                     repositoryURL: RoboAPI.baseURL.appendingPathComponent("v1/content/latest"),
@@ -741,14 +836,23 @@ private struct AccountView: View {
 
     private var licenseBanner: some View {
         TransparentBanner {
-            VStack(spacing: 8) {
+            VStack(spacing: 9) {
                 Text("LICENSE LIFETIME")
                     .font(.caption.weight(.bold))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
+
                 Text(formattedRemaining)
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .monospacedDigit()
+
+                Text(remaining > 0 ? "ACTIVE" : "EXPIRED")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(remaining > 0 ? .green : RoboTheme.red)
+
+                Text("Expires (formattedExpiry)")
+                    .font(.subheadline.weight(.semibold))
+
                 Text("ROBO iOS")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -756,6 +860,16 @@ private struct AccountView: View {
             .frame(maxWidth: .infinity)
             .padding(20)
         }
+    }
+
+    private var formattedExpiry: String {
+        guard let date = ISO8601DateFormatter().date(from: expiresAtString) else {
+            return "Unknown"
+        }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .medium
+        return formatter.string(from: date)
     }
 
     private var formattedRemaining: String {
@@ -1055,6 +1169,7 @@ private struct KeyActivationView: View {
                 }
 
                 await MainActor.run {
+                    licenseKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
                     maskedKey = result.maskedKey
                     expiresAtString = result.expiresAt
                     accessToken = result.accessToken ?? ""
@@ -1218,49 +1333,95 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.s
         return try await sendData(request)
     }
 
-    static func downloadPackage(id: String) async throws -> Data {
-        let categories = ["free_fire_india", "pubg_mobile"]
-        for category in categories {
-            guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\(category)") else {
-                continue
-            }
-            var request = URLRequest(url: url)
-            request.httpMethod = "GET"
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode) else {
-                continue
-            }
-            guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let categoriesObject = root["categories"] as? [[String: Any]] else {
-                continue
-            }
+    static func fetchPatchPackages(category: String, appName: String) async throws -> [RoboOnlinePackage] {
+        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\(category)") else {
+            throw RoboAPIError.invalidResponse
+        }
 
-            for categoryObject in categoriesObject {
-                guard let options = categoryObject["options"] as? [[String: Any]] else { continue }
-                for option in options {
-                    guard (option["id"] as? String) == id,
-                          (option["available"] as? Bool) == true,
-                          (option["has_file"] as? Bool) == true,
-                          let downloadURLString = option["download_url"] as? String,
-                          let downloadURL = URL(string: downloadURLString),
-                          downloadURL.scheme?.lowercased() == "https" else {
-                        continue
-                    }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-                    var downloadRequest = URLRequest(url: downloadURL)
-                    downloadRequest.httpMethod = "GET"
-                    downloadRequest.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-                    let (patchData, patchResponse) = try await URLSession.shared.data(for: downloadRequest)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw RoboAPIError.server("Patch options request failed.")
+        }
 
-                    guard let patchHTTP = patchResponse as? HTTPURLResponse,
-                          (200..<300).contains(patchHTTP.statusCode),
-                          !patchData.isEmpty else {
-                        throw RoboAPIError.server("Patch download failed.")
-                    }
-                    return patchData
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let categoriesObject = root["categories"] as? [[String: Any]] else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        var result: [RoboOnlinePackage] = []
+        for categoryObject in categoriesObject {
+            let options = (categoryObject["options"] as? [[String: Any]]) ?? []
+            for option in options {
+                guard let id = option["id"] as? String,
+                      let name = option["name"] as? String,
+                      (option["available"] as? Bool) == true,
+                      (option["has_file"] as? Bool) == true else { continue }
+
+                result.append(
+                    RoboOnlinePackage(
+                        id: id,
+                        appName: appName,
+                        name: name,
+                        description: option["description"] as? String ?? "",
+                        version: "",
+                        bundleID: nil,
+                        category: category
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    static func downloadPackage(id: String, category: String) async throws -> Data {
+        // Always fetch the current option list immediately before downloading.
+        // The backend's signed download URLs are short-lived.
+        let packages = try await fetchPatchPackages(category: category, appName: "")
+        guard packages.contains(where: { $0.id == id }) else {
+            throw RoboAPIError.server("Patch is no longer available.")
+        }
+
+        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\(category)") else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let categoriesObject = root["categories"] as? [[String: Any]] else {
+            throw RoboAPIError.server("Patch download information could not be refreshed.")
+        }
+
+        for categoryObject in categoriesObject {
+            for option in (categoryObject["options"] as? [[String: Any]]) ?? [] {
+                guard (option["id"] as? String) == id,
+                      (option["available"] as? Bool) == true,
+                      (option["has_file"] as? Bool) == true,
+                      let downloadURLString = option["download_url"] as? String,
+                      let downloadURL = URL(string: downloadURLString),
+                      downloadURL.scheme?.lowercased() == "https" else { continue }
+
+                var downloadRequest = URLRequest(url: downloadURL)
+                downloadRequest.httpMethod = "GET"
+                downloadRequest.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+                let (patchData, patchResponse) = try await URLSession.shared.data(for: downloadRequest)
+
+                guard let patchHTTP = patchResponse as? HTTPURLResponse,
+                      (200..<300).contains(patchHTTP.statusCode),
+                      !patchData.isEmpty else {
+                    throw RoboAPIError.server("Patch download failed or its download URL expired.")
                 }
+                return patchData
             }
         }
 
@@ -1470,6 +1631,7 @@ private struct RoboOnlinePackage: Identifiable, Hashable {
     let description: String
     let version: String
     let bundleID: String?
+    let category: String = ""
 }
 
 
