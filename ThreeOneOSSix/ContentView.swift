@@ -653,7 +653,7 @@ private struct KeyActivationView: View {
 // MARK: - API
 
 private enum RoboAPI {
-    static let baseURL = URL(string: "https://shafaydashexternal.lovable.app")!
+    static let baseURL = URL(string: "https://api.shafay.site/api")!
 
     struct Notice: Decodable {
         let enabled: Bool
