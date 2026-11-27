@@ -15,27 +15,50 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            mainTabs
+            if startupUpdateChecking {
+                StartupUpdateGateView(
+                    update: nil,
+                    isChecking: true,
+                    onDownload: {},
+                    onRetry: checkStartupUpdate
+                )
+            } else if let update = startupUpdate, update.required {
+                StartupUpdateGateView(
+                    update: update,
+                    isChecking: false,
+                    onDownload: {
+                        guard let url = update.url else { return }
+                        UIApplication.shared.open(url)
+                    },
+                    onRetry: checkStartupUpdate
+                )
+            } else {
+                mainTabs
+            }
         }
         .tint(RoboTheme.red)
         .preferredColorScheme(nil)
         .task {
-            guard !activated, !startupUpdateChecked, !startupUpdateChecking else { return }
-            startupUpdateChecking = true
+            checkStartupUpdate()
+        }
+    }
+
+    private func checkStartupUpdate() {
+        guard !startupUpdateChecking else { return }
+        startupUpdateChecking = true
+
+        Task {
             do {
                 let result = try await RoboAPI.startupUpdate()
                 await MainActor.run {
                     startupUpdate = result
                     startupUpdateChecking = false
-                    if !result.required {
-                        startupUpdateChecked = true
-                    }
+                    startupUpdateChecked = !result.required
                 }
             } catch {
                 await MainActor.run {
                     startupUpdateChecking = false
                     startupUpdate = nil
-                    // Never block license entry just because the update check failed.
                     startupUpdateChecked = true
                 }
             }
@@ -65,6 +88,86 @@ struct ContentView: View {
             LogsBackgroundView()
                 .tabItem { Label("Logs", systemImage: "text.alignleft") }
                 .tag(2)
+        }
+    }
+}
+
+private struct StartupUpdateGateView: View {
+    let update: RoboAPI.StartupUpdate?
+    let isChecking: Bool
+    let onDownload: () -> Void
+    let onRetry: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color(uiColor: .systemBackground).ignoresSafeArea()
+            StarField().ignoresSafeArea()
+
+            VStack(spacing: 22) {
+                Spacer()
+
+                Image(systemName: isChecking ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                    .font(.system(size: 54, weight: .semibold))
+                    .foregroundStyle(RoboTheme.red)
+
+                Text("ROBO iOS")
+                    .font(.largeTitle.weight(.bold))
+
+                if isChecking {
+                    Text("Checking online content...")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+
+                    ProgressView()
+                        .tint(RoboTheme.red)
+                } else {
+                    Text("UPDATE REQUIRED")
+                        .font(.title2.weight(.heavy))
+                        .foregroundStyle(RoboTheme.red)
+
+                    Text(update?.name.isEmpty == false ? update!.name : "A required online update is available.")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+
+                    if let version = update?.version, !version.isEmpty {
+                        Text("Version \\(version)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text("You must download and install this update before continuing to the app.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+
+                    if update?.url != nil {
+                        Button(action: onDownload) {
+                            Text("Download & Install")
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 15)
+                                .background(
+                                    RoboTheme.red,
+                                    in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                )
+                        }
+                    } else {
+                        Text("Update download link is not available from the server.")
+                            .font(.footnote)
+                            .foregroundStyle(RoboTheme.red)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    Button("Check Again", action: onRetry)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(RoboTheme.red)
+                }
+
+                Spacer()
+            }
+            .padding(24)
         }
     }
 }
