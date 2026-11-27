@@ -393,6 +393,49 @@ private struct OnlinePatchDetailView: View {
                         }
                     }
 
+                    if updateRequired {
+                        TransparentBanner {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("UPDATE REQUIRED")
+                                    .font(.caption.weight(.bold))
+                                    .tracking(1.3)
+                                    .foregroundStyle(RoboTheme.red)
+
+                                Text(updateName.isEmpty ? "ROBO iOS Update" : updateName)
+                                    .font(.title3.weight(.bold))
+
+                                if !updateVersion.isEmpty {
+                                    Text("Version \(updateVersion)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Text("A required update is available. Please update before continuing.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+
+                                Button {
+                                    guard let updateURL else {
+                                        errorMessage = "The server did not provide an update download URL."
+                                        return
+                                    }
+                                    UIApplication.shared.open(updateURL)
+                                } label: {
+                                    Text("Download & Install")
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 14)
+                                        .background(
+                                            RoboTheme.red,
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        )
+                                }
+                            }
+                            .padding(18)
+                        }
+                    }
+
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.footnote)
@@ -721,6 +764,10 @@ private struct KeyActivationView: View {
     @State private var key = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var updateRequired = false
+    @State private var updateName = ""
+    @State private var updateVersion = ""
+    @State private var updateURL: URL?
     @State private var showNotice = false
     @State private var noticeMessage = ""
     @State private var noticeURL: URL?
@@ -818,7 +865,16 @@ private struct KeyActivationView: View {
                     expiresAtString = result.expiresAt
                     accessToken = result.accessToken ?? ""
                     refreshToken = result.refreshToken ?? ""
+                    updateRequired = result.updateRequired
+                    updateName = result.updateName
+                    updateVersion = result.updateVersion
+                    updateURL = result.updateURL
                     isLoading = false
+
+                    if result.updateRequired {
+                        return
+                    }
+
                     onActivated()
                 }
             } catch {
@@ -902,6 +958,10 @@ private enum RoboAPI {
         let expiresAt: String
         let accessToken: String?
         let refreshToken: String?
+        let updateRequired: Bool
+        let updateName: String
+        let updateVersion: String
+        let updateURL: URL?
     }
 
     static func notice() async throws -> Notice {
@@ -952,22 +1012,110 @@ private enum RoboAPI {
         statusRequest.httpMethod = "POST"
         statusRequest.httpBody = try JSONEncoder().encode(statusBody)
 
-        let status: ActivationStatus = try await send(statusRequest)
+        let data = try await sendData(statusRequest)
 
-        guard status.status.lowercased() == "active" else {
-            throw RoboAPIError.server("License activation was not completed.")
-        }
-
-        guard let profile = status.credentials?.profile else {
+        guard
+            let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
             throw RoboAPIError.invalidResponse
         }
 
+        let status = firstString(object, keys: ["status", "state"])?.lowercased() ?? ""
+        guard status == "active" || status == "valid" || status == "success" else {
+            let message = firstString(object, keys: ["error", "message", "detail"])
+            throw RoboAPIError.server(message ?? "License activation was not completed.")
+        }
+
+        let credentials = object["credentials"] as? [String: Any]
+        let profile = credentials?["profile"] as? [String: Any]
+
+        let maskedKey =
+            firstString(profile, keys: ["masked_key", "maskedKey"])
+            ?? firstString(object, keys: ["masked_key", "maskedKey"])
+            ?? trimmedKey
+
+        let expiresAt =
+            firstString(profile, keys: ["expires_at", "expiresAt"])
+            ?? firstString(object, keys: ["expires_at", "expiresAt"])
+            ?? ""
+
+        let accessToken =
+            firstString(object, keys: ["access_token", "accessToken"])
+        let refreshToken =
+            firstString(object, keys: ["refresh_token", "refreshToken"])
+
+        let updateObject =
+            (object["update"] as? [String: Any])
+            ?? (object["app_update"] as? [String: Any])
+            ?? (object["required_update"] as? [String: Any])
+
+        let requiredUpdate =
+            firstBool(object, keys: ["required_update", "update_required", "updateRequired"])
+            ?? firstBool(updateObject, keys: ["required", "required_update", "update_required"])
+            ?? false
+
+        let updateName =
+            firstString(updateObject, keys: ["name", "title", "update_name", "updateName"])
+            ?? firstString(object, keys: ["update_name", "updateName", "update_title", "updateTitle"])
+            ?? "ROBO iOS Update"
+
+        let updateVersion =
+            firstString(updateObject, keys: ["version", "update_version", "updateVersion"])
+            ?? firstString(object, keys: ["update_version", "updateVersion"])
+            ?? ""
+
+        let updateURLString =
+            firstString(updateObject, keys: ["url", "download_url", "downloadUrl", "install_url", "installUrl"])
+            ?? firstString(object, keys: ["update_url", "updateUrl", "download_url", "downloadUrl", "install_url", "installUrl"])
+
         return ActivationResult(
-            maskedKey: profile.maskedKey,
-            expiresAt: profile.expiresAt,
-            accessToken: status.accessToken,
-            refreshToken: status.refreshToken
+            maskedKey: maskedKey,
+            expiresAt: expiresAt,
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            updateRequired: requiredUpdate,
+            updateName: updateName,
+            updateVersion: updateVersion,
+            updateURL: updateURLString.flatMap(URL.init(string:))
         )
+    }
+
+    private static func firstString(
+        _ dictionary: [String: Any]?,
+        keys: [String]
+    ) -> String? {
+        guard let dictionary else { return nil }
+        for key in keys {
+            guard let value = dictionary[key] else { continue }
+            if let string = value as? String {
+                let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            if let number = value as? NSNumber {
+                return number.stringValue
+            }
+        }
+        return nil
+    }
+
+    private static func firstBool(
+        _ dictionary: [String: Any]?,
+        keys: [String]
+    ) -> Bool? {
+        guard let dictionary else { return nil }
+        for key in keys {
+            guard let value = dictionary[key] else { continue }
+            if let bool = value as? Bool { return bool }
+            if let number = value as? NSNumber { return number.boolValue }
+            if let string = value as? String {
+                switch string.lowercased() {
+                case "true", "1", "yes", "required": return true
+                case "false", "0", "no", "none": return false
+                default: break
+                }
+            }
+        }
+        return nil
     }
 
     private static func makeRequest(
