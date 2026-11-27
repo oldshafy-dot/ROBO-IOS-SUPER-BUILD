@@ -32,6 +32,10 @@ struct ContentView: View {
                     },
                     onRetry: checkStartupUpdate
                 )
+            } else if !activated {
+                KeyActivationView {
+                    activated = true
+                }
             } else {
                 mainTabs
             }
@@ -1037,15 +1041,28 @@ private struct KeyActivationView: View {
     private func activate() {
         isLoading = true
         errorMessage = nil
+
         Task {
             do {
                 let result = try await RoboAPI.activate(key: key)
+
+                // Optional online updates are fetched automatically after the
+                // license has been verified. The user does not need to press
+                // an update button for a non-required update.
+                if !result.updateRequired, let updateURL = result.updateURL {
+                    await MainActor.run {
+                        errorMessage = "License verified. Downloading update..."
+                    }
+                    _ = try await RoboAPI.downloadUpdate(from: updateURL)
+                }
+
                 await MainActor.run {
                     maskedKey = result.maskedKey
                     expiresAtString = result.expiresAt
                     accessToken = result.accessToken ?? ""
                     refreshToken = result.refreshToken ?? ""
                     isLoading = false
+                    errorMessage = nil
                     onActivated()
                 }
             } catch {
@@ -1199,6 +1216,32 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.s
         var request = makeRequest(path: "v1/packages/\(escapedID)", authenticated: true)
         request.httpMethod = "GET"
         return try await sendData(request)
+    }
+
+    static func downloadUpdate(from url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw RoboAPIError.server("The optional update download failed.")
+        }
+
+        guard !data.isEmpty else {
+            throw RoboAPIError.server("The optional update download was empty.")
+        }
+
+        // Keep the downloaded update available locally for the app's update
+        // handler. iOS does not permit a third-party app to silently install
+        // another IPA, so installation itself must be handled by the server's
+        // supported update mechanism.
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ROBO-iOS-update-(UUID().uuidString)")
+        try data.write(to: fileURL, options: .atomic)
+
+        return data
     }
 
     static func requestWritePermit() async throws {
