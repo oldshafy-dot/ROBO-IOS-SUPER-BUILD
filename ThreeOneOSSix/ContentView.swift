@@ -737,7 +737,7 @@ private enum RoboAPI {
         guard let challengeData = Data(base64Encoded: start.challenge) else {
             throw RoboAPIError.invalidChallenge
         }
-        let signature = try privateKey.signature(for: challengeData).derRepresentation.base64EncodedString()
+        let signature = try privateKey.signature(for: challengeData).rawRepresentation.base64EncodedString()
         let statusBody: [String: Any] = [
             "activation_id": start.activationID,
             "poll_token": start.pollToken,
