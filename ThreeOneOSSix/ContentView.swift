@@ -348,6 +348,7 @@ private struct OnlinePatchDetailView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+
                     if let project {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("PATCH CONTROLS")
@@ -807,7 +808,7 @@ private struct StartupUpdateView: View {
                                         didOpenUpdate = true
                                         UIApplication.shared.open(url)
                                     } label: {
-                                        Text("Download & Install")
+                                        Text(didOpenUpdate ? "Update Opened" : "Download & Install")
                                             .font(.headline.weight(.semibold))
                                             .foregroundStyle(.white)
                                             .frame(maxWidth: .infinity)
@@ -817,18 +818,19 @@ private struct StartupUpdateView: View {
                                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             )
                                     }
-                                    if didOpenUpdate {
-                                        Button("Continue to License") {
-                                            onContinue()
-                                        }
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                    }
                                 } else {
                                     Text("The server did not provide an update download link.")
                                         .font(.footnote)
                                         .foregroundStyle(RoboTheme.red)
                                         .multilineTextAlignment(.center)
+                                }
+
+                                if didOpenUpdate || update.url == nil {
+                                    Button("Continue to License") {
+                                        onContinue()
+                                    }
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
                                 }
                             } else {
                                 Text("No Update Required")
@@ -993,7 +995,8 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.s
             url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
         }
 
-        private enum CodingKeys: String, CodingKey {            case enabled, message, url
+        private enum CodingKeys: String, CodingKey {
+            case enabled, message, url
         }
     }
 
@@ -1343,3 +1346,144 @@ private final class RoboOnlineContentStore: ObservableObject {
                         self.errorMessage = "The online manifest returned no supported packages."
                     }
                 }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private static func parsePackages(_ data: Data) -> [RoboOnlinePackage] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else {
+            return []
+        }
+
+        var candidates: [[String: Any]] = []
+        collectPackageDictionaries(root, into: &candidates)
+
+        var seen = Set<String>()
+        var result: [RoboOnlinePackage] = []
+
+        for object in candidates {
+            guard let id = firstString(
+                object,
+                keys: ["package_id", "packageId", "packageID", "id"]
+            ),
+            !id.isEmpty,
+            let name = firstString(
+                object,
+                keys: ["name", "title", "package_name", "packageName"]
+            ),
+            !name.isEmpty else {
+                continue
+            }
+
+            let appName =
+                firstString(
+                    object,
+                    keys: ["app_name", "appName", "game", "app", "product", "display_name"]
+                )
+                ?? name
+
+            let description =
+                firstString(
+                    object,
+                    keys: ["description", "summary", "message", "details"]
+                )
+                ?? ""
+
+            let version =
+                firstString(
+                    object,
+                    keys: ["version", "content_version", "contentVersion"]
+                )
+                ?? ""
+
+            let bundleID = firstString(
+                object,
+                keys: ["bundle_id", "bundleID", "bundleIdentifier", "bundle_identifier"]
+            )
+
+            let key = id + "|" + name
+            guard seen.insert(key).inserted else { continue }
+
+            result.append(
+                RoboOnlinePackage(
+                    id: id,
+                    appName: appName,
+                    name: name,
+                    description: description,
+                    version: version,
+                    bundleID: bundleID
+                )
+            )
+        }
+
+        return result
+    }
+
+    private static func collectPackageDictionaries(
+        _ value: Any,
+        into result: inout [[String: Any]]
+    ) {
+        if let dictionary = value as? [String: Any] {
+            let keys = Set(dictionary.keys.map { $0.lowercased() })
+            let hasID = keys.contains("id")
+                || keys.contains("package_id")
+                || keys.contains("packageid")
+                || keys.contains("package_id")
+            let hasName = keys.contains("name")
+                || keys.contains("title")
+                || keys.contains("package_name")
+                || keys.contains("packagename")
+
+            if hasID && hasName {
+                result.append(dictionary)
+            }
+
+            for child in dictionary.values {
+                collectPackageDictionaries(child, into: &result)
+            }
+        } else if let array = value as? [Any] {
+            for child in array {
+                collectPackageDictionaries(child, into: &result)
+            }
+        }
+    }
+
+    private static func firstString(
+        _ dictionary: [String: Any],
+        keys: [String]
+    ) -> String? {
+        for key in keys {
+            guard let value = dictionary[key] else { continue }
+            if let string = value as? String {
+                let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            if let number = value as? NSNumber {
+                return number.stringValue
+            }
+        }
+        return nil
+    }
+}
+
+private enum RoboAPIError: LocalizedError {
+    case invalidResponse
+    case invalidChallenge
+    case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse:
+            return "The server returned an invalid response."
+        case .invalidChallenge:
+            return "The activation server returned an invalid challenge."
+        case .server(let message):
+            return message
+        }
+    }
+}
