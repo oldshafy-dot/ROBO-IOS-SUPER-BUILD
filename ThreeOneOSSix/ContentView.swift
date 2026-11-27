@@ -533,7 +533,7 @@ private struct OnlinePatchDetailView: View {
                     let inspection = try DevicePatchService.inspectRestore(receipt: receipt)
                     if !inspection.changedTargets.isEmpty {
                         await MainActor.run {
-                            changedPaths = inspection.changedTargets.map(\\.displayPath)
+                            changedPaths = inspection.changedTargets.map(\.displayPath)
                             isBusy = false
                             showRestoreAnyway = true
                         }
