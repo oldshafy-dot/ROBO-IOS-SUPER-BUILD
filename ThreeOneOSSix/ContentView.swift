@@ -24,7 +24,7 @@ struct ContentView: View {
             }
         }
         .tint(RoboTheme.red)
-        .preferredColorScheme(nil)
+        .preferredColorScheme(.dark)
     }
 
     private var mainTabs: some View {
@@ -1219,10 +1219,52 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.s
     }
 
     static func downloadPackage(id: String) async throws -> Data {
-        let escapedID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
-        var request = makeRequest(path: "v1/packages/\(escapedID)", authenticated: true)
-        request.httpMethod = "GET"
-        return try await sendData(request)
+        let categories = ["free_fire_india", "pubg_mobile"]
+        for category in categories {
+            guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\(category)") else {
+                continue
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = "GET"
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode) else {
+                continue
+            }
+            guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let categoriesObject = root["categories"] as? [[String: Any]] else {
+                continue
+            }
+
+            for categoryObject in categoriesObject {
+                guard let options = categoryObject["options"] as? [[String: Any]] else { continue }
+                for option in options {
+                    guard (option["id"] as? String) == id,
+                          (option["available"] as? Bool) == true,
+                          (option["has_file"] as? Bool) == true,
+                          let downloadURLString = option["download_url"] as? String,
+                          let downloadURL = URL(string: downloadURLString),
+                          downloadURL.scheme?.lowercased() == "https" else {
+                        continue
+                    }
+
+                    var downloadRequest = URLRequest(url: downloadURL)
+                    downloadRequest.httpMethod = "GET"
+                    downloadRequest.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+                    let (patchData, patchResponse) = try await URLSession.shared.data(for: downloadRequest)
+
+                    guard let patchHTTP = patchResponse as? HTTPURLResponse,
+                          (200..<300).contains(patchHTTP.statusCode),
+                          !patchData.isEmpty else {
+                        throw RoboAPIError.server("Patch download failed.")
+                    }
+                    return patchData
+                }
+            }
+        }
+
+        throw RoboAPIError.server("Patch is no longer available.")
     }
 
     static func downloadUpdate(from url: URL) async throws -> Data {
@@ -1264,87 +1306,70 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.s
             throw RoboAPIError.server("Please enter a license key.")
         }
 
-        let startBody: [String: String] = ["license_key": trimmedKey]
-        var startRequest = makeRequest(path: "v1/activation/start")
-        startRequest.httpMethod = "POST"
-        startRequest.httpBody = try JSONEncoder().encode(startBody)
-
-        let start: ActivationStart = try await send(startRequest)
-
-        let statusBody: [String: String] = [
-            "activation_id": start.activationID
-        ]
-
-        var statusRequest = makeRequest(path: "v1/activation/status")
-        statusRequest.httpMethod = "POST"
-        statusRequest.httpBody = try JSONEncoder().encode(statusBody)
-
-        let data = try await sendData(statusRequest)
-
-        guard
-            let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
+        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/verify-license") else {
             throw RoboAPIError.invalidResponse
         }
 
-        let status = firstString(object, keys: ["status", "state"])?.lowercased() ?? ""
-        guard status == "active" || status == "valid" || status == "success" else {
-            let message = firstString(object, keys: ["error", "message", "detail"])
-            throw RoboAPIError.server(message ?? "License activation was not completed.")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let deviceID = UIDevice.current.identifierForVendor?.uuidString ?? ""
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "key": trimmedKey,
+            "device_id": deviceID,
+            "product_identifier": "freefire"
+        ])
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw RoboAPIError.invalidResponse
         }
 
-        let credentials = object["credentials"] as? [String: Any]
-        let profile = credentials?["profile"] as? [String: Any]
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if http.statusCode == 403 || (object?["error"] as? String) == "device_limit_reached" {
+            throw RoboAPIError.server("Key is already bound to another device.")
+        }
 
-        let maskedKey =
-            firstString(profile, keys: ["masked_key", "maskedKey"])
-            ?? firstString(object, keys: ["masked_key", "maskedKey"])
-            ?? trimmedKey
+        guard (200..<300).contains(http.statusCode) else {
+            let message = firstString(object, keys: ["message", "error", "detail"])
+            throw RoboAPIError.server(message ?? "License verification failed.")
+        }
 
-        let expiresAt =
-            firstString(profile, keys: ["expires_at", "expiresAt"])
-            ?? firstString(object, keys: ["expires_at", "expiresAt"])
-            ?? ""
+        guard object?["success"] as? Bool == true else {
+            let message = firstString(object, keys: ["message", "error", "detail"])
+            throw RoboAPIError.server(message ?? "License verification failed.")
+        }
 
-        let accessToken =
-            firstString(object, keys: ["access_token", "accessToken"])
-        let refreshToken =
-            firstString(object, keys: ["refresh_token", "refreshToken"])
+        let status = firstString(object, keys: ["status"])?.lowercased() ?? ""
+        guard status.isEmpty || status == "active" || status == "valid" else {
+            throw RoboAPIError.server("License is not active.")
+        }
 
-        // IMPORTANT: Update Required must be controlled only by the server's
-        // explicit top-level "required_update" flag. Do not infer it from
-        // update metadata or alternate fields, otherwise a normal license
-        // response can incorrectly block activation.
-        let requiredUpdate = firstBool(object, keys: ["required_update"]) ?? false
-
-        let updateObject =
-            (object["update"] as? [String: Any])
-            ?? (object["app_update"] as? [String: Any])
-
-        let updateName =
-            firstString(updateObject, keys: ["name", "title", "update_name", "updateName"])
-            ?? firstString(object, keys: ["update_name", "updateName", "update_title", "updateTitle"])
-            ?? "ROBO iOS Update"
-
-        let updateVersion =
-            firstString(updateObject, keys: ["version", "update_version", "updateVersion"])
-            ?? firstString(object, keys: ["update_version", "updateVersion"])
-            ?? ""
-
-        let updateURLString =
-            firstString(updateObject, keys: ["url", "download_url", "downloadUrl", "install_url", "installUrl"])
-            ?? firstString(object, keys: ["update_url", "updateUrl", "download_url", "downloadUrl", "install_url", "installUrl"])
+        let expiresAt = firstString(object, keys: ["expires_at", "expiresAt"]) ?? ""
+        let maskedKey = maskLicenseKey(trimmedKey)
 
         return ActivationResult(
             maskedKey: maskedKey,
             expiresAt: expiresAt,
-            accessToken: accessToken,
-            refreshToken: refreshToken,
-            updateRequired: requiredUpdate,
-            updateName: updateName,
-            updateVersion: updateVersion,
-            updateURL: updateURLString.flatMap(URL.init(string:))
+            accessToken: nil,
+            refreshToken: nil,
+            updateRequired: false,
+            updateName: "",
+            updateVersion: "",
+            updateURL: nil
         )
+    }
+
+    private static func maskLicenseKey(_ key: String) -> String {
+        let parts = key.split(separator: "-").map(String.init)
+        guard parts.count >= 2 else {
+            return key.count > 8 ? String(key.prefix(4)) + "••••" + String(key.suffix(4)) : key
+        }
+        return parts.enumerated().map { index, part in
+            index == 0 || index == parts.count - 1 ? part : String(repeating: "•", count: part.count)
+        }.joined(separator: "-")
     }
 
     private static func firstString(
@@ -1447,6 +1472,7 @@ private struct RoboOnlinePackage: Identifiable, Hashable {
     let bundleID: String?
 }
 
+
 @MainActor
 private final class RoboOnlineContentStore: ObservableObject {
     @Published private(set) var packages: [RoboOnlinePackage] = []
@@ -1469,20 +1495,15 @@ private final class RoboOnlineContentStore: ObservableObject {
 
         Task {
             do {
-                async let noticeResult = RoboAPI.notice()
-                async let contentData = RoboAPI.latestContent()
-
-                let notice = try await noticeResult
-                let data = try await contentData
-                let packages = Self.parsePackages(data)
+                let normal = try await Self.fetchOptions(category: "free_fire_india")
+                let max = try await Self.fetchOptions(category: "pubg_mobile")
+                let packages = Self.makePackages(normal: normal, max: max)
 
                 await MainActor.run {
-                    self.notice = notice
                     self.packages = packages
                     self.isLoading = false
-
                     if packages.isEmpty {
-                        self.errorMessage = "The online manifest returned no supported packages."
+                        self.errorMessage = "No available patches were returned by the server."
                     }
                 }
             } catch {
@@ -1494,119 +1515,80 @@ private final class RoboOnlineContentStore: ObservableObject {
         }
     }
 
-    private static func parsePackages(_ data: Data) -> [RoboOnlinePackage] {
-        guard let root = try? JSONSerialization.jsonObject(with: data) else {
-            return []
+    private struct PatchOption {
+        let id: String
+        let category: String
+        let name: String
+        let description: String
+        let available: Bool
+        let hasFile: Bool
+    }
+
+    private static func fetchOptions(category: String) async throws -> [PatchOption] {
+        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\(category)") else {
+            throw RoboAPIError.invalidResponse
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw RoboAPIError.server("Patch options request failed.")
         }
 
-        var candidates: [[String: Any]] = []
-        collectPackageDictionaries(root, into: &candidates)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let categories = root["categories"] as? [[String: Any]] else {
+            throw RoboAPIError.invalidResponse
+        }
 
-        var seen = Set<String>()
-        var result: [RoboOnlinePackage] = []
-
-        for object in candidates {
-            guard let id = firstString(
-                object,
-                keys: ["package_id", "packageId", "packageID", "id"]
-            ),
-            !id.isEmpty,
-            let name = firstString(
-                object,
-                keys: ["name", "title", "package_name", "packageName"]
-            ),
-            !name.isEmpty else {
-                continue
+        var result: [PatchOption] = []
+        for categoryObject in categories {
+            let categoryName = (categoryObject["category"] as? String) ?? category
+            let options = (categoryObject["options"] as? [[String: Any]]) ?? []
+            for option in options {
+                guard let id = option["id"] as? String,
+                      let name = option["name"] as? String else { continue }
+                result.append(
+                    PatchOption(
+                        id: id,
+                        category: categoryName,
+                        name: name,
+                        description: option["description"] as? String ?? "",
+                        available: option["available"] as? Bool ?? false,
+                        hasFile: option["has_file"] as? Bool ?? false
+                    )
+                )
             }
-
-            let appName =
-                firstString(
-                    object,
-                    keys: ["app_name", "appName", "game", "app", "product", "display_name"]
-                )
-                ?? name
-
-            let description =
-                firstString(
-                    object,
-                    keys: ["description", "summary", "message", "details"]
-                )
-                ?? ""
-
-            let version =
-                firstString(
-                    object,
-                    keys: ["version", "content_version", "contentVersion"]
-                )
-                ?? ""
-
-            let bundleID = firstString(
-                object,
-                keys: ["bundle_id", "bundleID", "bundleIdentifier", "bundle_identifier"]
-            )
-
-            let key = id + "|" + name
-            guard seen.insert(key).inserted else { continue }
-
-            result.append(
-                RoboOnlinePackage(
-                    id: id,
-                    appName: appName,
-                    name: name,
-                    description: description,
-                    version: version,
-                    bundleID: bundleID
-                )
-            )
         }
-
         return result
     }
 
-    private static func collectPackageDictionaries(
-        _ value: Any,
-        into result: inout [[String: Any]]
-    ) {
-        if let dictionary = value as? [String: Any] {
-            let keys = Set(dictionary.keys.map { $0.lowercased() })
-            let hasID = keys.contains("id")
-                || keys.contains("package_id")
-                || keys.contains("packageid")
-                || keys.contains("package_id")
-            let hasName = keys.contains("name")
-                || keys.contains("title")
-                || keys.contains("package_name")
-                || keys.contains("packagename")
-
-            if hasID && hasName {
-                result.append(dictionary)
-            }
-
-            for child in dictionary.values {
-                collectPackageDictionaries(child, into: &result)
-            }
-        } else if let array = value as? [Any] {
-            for child in array {
-                collectPackageDictionaries(child, into: &result)
-            }
+    private static func makePackages(normal: [PatchOption], max: [PatchOption]) -> [RoboOnlinePackage] {
+        let normalPackages = normal.filter { $0.available && $0.hasFile }.map {
+            RoboOnlinePackage(
+                id: $0.id,
+                appName: "Free Fire Normal",
+                name: $0.name,
+                description: $0.description,
+                version: "",
+                bundleID: nil
+            )
         }
-    }
 
-    private static func firstString(
-        _ dictionary: [String: Any],
-        keys: [String]
-    ) -> String? {
-        for key in keys {
-            guard let value = dictionary[key] else { continue }
-            if let string = value as? String {
-                let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { return trimmed }
-            }
-            if let number = value as? NSNumber {
-                return number.stringValue
-            }
+        let maxPackages = max.filter { $0.available && $0.hasFile }.map {
+            RoboOnlinePackage(
+                id: $0.id,
+                appName: "Free Fire MAX",
+                name: $0.name,
+                description: $0.description,
+                version: "",
+                bundleID: nil
+            )
         }
-        return nil
+
+        return normalPackages + maxPackages
     }
 }
 
