@@ -696,7 +696,8 @@ private struct AccountView: View {
                     .foregroundStyle(.secondary)
                 Text(formattedRemaining)
                     .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .monospacedDigit()                Text("ROBO iOS")
+                    .monospacedDigit()
+                Text("ROBO iOS")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -816,7 +817,6 @@ private struct StartupUpdateView: View {
                                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             )
                                     }
-
                                     if didOpenUpdate {
                                         Button("Continue to License") {
                                             onContinue()
