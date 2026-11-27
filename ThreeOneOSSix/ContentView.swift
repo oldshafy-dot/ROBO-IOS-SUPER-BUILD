@@ -5,7 +5,6 @@ import CryptoKit
 struct ContentView: View {
     @AppStorage("robo.activated") private var activated = false
     @AppStorage("robo.licenseKey") private var licenseKey = ""
-    @AppStorage("robo.licenseKey") private var licenseKey = ""
     @AppStorage("robo.maskedKey") private var maskedKey = ""
     @AppStorage("robo.expiresAt") private var expiresAtString = ""
     @State private var selectedTab = 0
@@ -1029,6 +1028,7 @@ private struct KeyActivationView: View {
     @State private var showNotice = false
     @State private var noticeMessage = ""
     @State private var noticeURL: URL?
+    @AppStorage("robo.licenseKey") private var licenseKey = ""
     @AppStorage("robo.maskedKey") private var maskedKey = ""
     @AppStorage("robo.expiresAt") private var expiresAtString = ""
     @AppStorage("robo.accessToken") private var accessToken = ""
