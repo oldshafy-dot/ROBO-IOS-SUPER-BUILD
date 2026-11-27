@@ -37,6 +37,9 @@ struct PatchPasswordRequest: Identifiable {
 enum PatchProjectLibrary {
     private static let authorCopiesDirectoryName = ".AuthorCopies"
     private static let originsDirectoryName = ".Origins"
+    // Normalize online patch packages to the current 3106 client suffix.
+    private static let currentPackageVersion = "3106"
+    private static let legacyPackageVersions: Set<String> = ["3105"]
 
     static func packageRootURL(fileManager: FileManager = .default) throws -> URL {
         let base = try fileManager.url(
@@ -66,7 +69,7 @@ enum PatchProjectLibrary {
               ) else { return [] }
 
         var byID: [UUID: PatchLibraryItem] = [:]
-        for url in urls where ["3106", "3105"].contains(url.pathExtension.lowercased()) {
+        for url in urls where (legacyPackageVersions + [currentPackageVersion]).contains(url.pathExtension.lowercased()) {
             do {
                 let data = try readPackage(at: url)
                 let summary = try PatchPackageCodec.inspect(data)
@@ -142,7 +145,7 @@ enum PatchProjectLibrary {
         } else {
             let root = try packageRootURL(fileManager: fileManager)
             let baseName = sanitizedFilename(projectName)
-            var candidate = root.appendingPathComponent(baseName).appendingPathExtension("3106")
+            var candidate = root.appendingPathComponent(baseName).appendingPathExtension(currentPackageVersion)
             var suffix = 2
             while fileManager.fileExists(atPath: candidate.path) {
                 candidate = root.appendingPathComponent("\(baseName)-\(suffix)").appendingPathExtension("3106")
