@@ -9,11 +9,22 @@ struct ContentView: View {
     @AppStorage("robo.maskedKey") private var maskedKey = ""
     @AppStorage("robo.expiresAt") private var expiresAtString = ""
     @State private var selectedTab = 0
+    @State private var startupUpdateChecked = false
+    @State private var startupUpdateChecking = false
+    @State private var startupUpdate: RoboAPI.StartupUpdate?
 
     var body: some View {
         Group {
             if activated {
                 mainTabs
+            } else if !startupUpdateChecked {
+                StartupUpdateView(
+                    isChecking: $startupUpdateChecking,
+                    update: startupUpdate,
+                    onContinue: {
+                        startupUpdateChecked = true
+                    }
+                )
             } else {
                 KeyActivationView {
                     activated = true
@@ -22,6 +33,27 @@ struct ContentView: View {
         }
         .tint(RoboTheme.red)
         .preferredColorScheme(nil)
+        .task {
+            guard !activated, !startupUpdateChecked, !startupUpdateChecking else { return }
+            startupUpdateChecking = true
+            do {
+                let result = try await RoboAPI.startupUpdate()
+                await MainActor.run {
+                    startupUpdate = result
+                    startupUpdateChecking = false
+                    if !result.required {
+                        startupUpdateChecked = true
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    startupUpdateChecking = false
+                    startupUpdate = nil
+                    // Never block license entry just because the update check failed.
+                    startupUpdateChecked = true
+                }
+            }
+        }
     }
 
     private var mainTabs: some View {
@@ -448,7 +480,6 @@ private struct OnlinePatchDetailView: View {
 
         isDownloading = true
         errorMessage = nil
-
         Task {
             do {
                 let data = try await RoboAPI.downloadPackage(id: package.id)
@@ -713,6 +744,110 @@ private struct LogsBackgroundView: View {
     }
 }
 
+// MARK: - Startup Update
+
+private struct StartupUpdateView: View {
+    @Binding var isChecking: Bool
+    let update: RoboAPI.StartupUpdate?
+    let onContinue: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color(uiColor: .systemBackground).ignoresSafeArea()
+            StarField().ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 20) {
+                    Spacer(minLength: 70)
+
+                    Text("ROBO iOS")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+
+                    Text("UPDATE")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(RoboTheme.green)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(RoboTheme.green.opacity(0.10), in: Capsule())
+                        .overlay(Capsule().stroke(RoboTheme.green.opacity(0.65), lineWidth: 0.8))
+
+                    TransparentBanner {
+                        VStack(spacing: 14) {
+                            if isChecking {
+                                ProgressView()
+                                    .tint(RoboTheme.red)
+                                Text("Checking for the latest update...")
+                                    .font(.headline)
+                                Text("Please wait.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            } else if let update {
+                                Text("UPDATE REQUIRED")
+                                    .font(.caption.weight(.bold))
+                                    .tracking(1.3)
+                                    .foregroundStyle(RoboTheme.red)
+
+                                Text(update.name.isEmpty ? "ROBO iOS Update" : update.name)
+                                    .font(.title2.weight(.bold))
+                                    .multilineTextAlignment(.center)
+
+                                if !update.version.isEmpty {
+                                    Text("Version \(update.version)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Text("Download and install the latest update before entering your license key.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+
+                                if let url = update.url {
+                                    Button {
+                                        UIApplication.shared.open(url)
+                                    } label: {
+                                        Text("Download & Install")
+                                            .font(.headline.weight(.semibold))
+                                            .foregroundStyle(.white)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 14)
+                                            .background(
+                                                RoboTheme.red,
+                                                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            )
+                                    }
+                                } else {
+                                    Text("The server did not provide an update download link.")
+                                        .font(.footnote)
+                                        .foregroundStyle(RoboTheme.red)
+                                        .multilineTextAlignment(.center)
+                                }
+
+                                Button("Continue to License") {
+                                    onContinue()
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            } else {
+                                Text("No Update Required")
+                                    .font(.title2.weight(.bold))
+                                Button("Continue to License") {
+                                    onContinue()
+                                }
+                                .font(.headline.weight(.semibold))
+                            }
+                        }
+                        .padding(20)
+                    }
+
+                    Spacer(minLength: 40)
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+}
+
 // MARK: - Activation
 
 private struct KeyActivationView: View {
@@ -897,8 +1032,7 @@ private struct KeyActivationView: View {
 
 // MARK: - API
 
-private enum RoboAPI {
-    static let baseURL = URL(string: "https://api.shafay.site")!
+private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.site")!
     static let productHeaderValue = "robo"
 
     struct Notice: Decodable {
@@ -961,6 +1095,54 @@ private enum RoboAPI {
         let updateName: String
         let updateVersion: String
         let updateURL: URL?
+    }
+
+    struct StartupUpdate {
+        let required: Bool
+        let name: String
+        let version: String
+        let url: URL?
+    }
+
+    static func startupUpdate() async throws -> StartupUpdate {
+        let data = try await latestContent()
+        guard let root = try? JSONSerialization.jsonObject(with: data) else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        var found: StartupUpdate?
+        findStartupUpdate(root, result: &found)
+        return found ?? StartupUpdate(required: false, name: "", version: "", url: nil)
+    }
+
+    private static func findStartupUpdate(_ value: Any, result: inout StartupUpdate?) {
+        guard result == nil else { return }
+
+        if let object = value as? [String: Any] {
+            let required = firstBool(object, keys: ["required_update", "update_required", "updateRequired"])
+            let updateObject = (object["update"] as? [String: Any]) ?? (object["app_update"] as? [String: Any])
+            let nestedRequired = firstBool(updateObject, keys: ["required", "required_update", "update_required", "updateRequired"])
+            let isRequired = required ?? nestedRequired
+
+            if isRequired == true {
+                let source = updateObject ?? object
+                let name = firstString(source, keys: ["name", "title", "update_name", "updateName", "update_title", "updateTitle"]) ?? "ROBO iOS Update"
+                let version = firstString(source, keys: ["version", "update_version", "updateVersion"]) ?? ""
+                let urlString = firstString(source, keys: ["url", "download_url", "downloadUrl", "install_url", "installUrl", "update_url", "updateUrl"])
+                result = StartupUpdate(required: true, name: name, version: version, url: urlString.flatMap(URL.init(string:)))
+                return
+            }
+
+            for child in object.values {
+                findStartupUpdate(child, result: &result)
+                if result != nil { return }
+            }
+        } else if let array = value as? [Any] {
+            for child in array {
+                findStartupUpdate(child, result: &result)
+                if result != nil { return }
+            }
+        }
     }
 
     static func notice() async throws -> Notice {
