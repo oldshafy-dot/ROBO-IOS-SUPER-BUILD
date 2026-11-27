@@ -37,6 +37,8 @@ struct ContentView: View {
                     activated = false
                     maskedKey = ""
                     expiresAtString = ""
+                    UserDefaults.standard.removeObject(forKey: "robo.accessToken")
+                    UserDefaults.standard.removeObject(forKey: "robo.refreshToken")
                 }
             )
             .tabItem { Label("Account", systemImage: "person.crop.circle") }
@@ -113,22 +115,75 @@ private struct TransparentBanner<Content: View>: View {
 // MARK: - Functions
 
 private struct FunctionsView: View {
-    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var patchStore: PatchProjectStore
-    @EnvironmentObject private var repositoryStore: PackageRepositoryStore
+    @StateObject private var onlineStore = RoboOnlineContentStore()
 
     var body: some View {
         NavigationStack {
             ZStack {
-                background
+                Color(uiColor: .systemBackground).ignoresSafeArea()
+                StarField().ignoresSafeArea()
+
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
                         bannerPlaceholder
-                        Text("SELECT APP")
-                            .font(.caption.weight(.bold))
-                            .tracking(1.4)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        HStack {
+                            Text("SELECT APP")
+                                .font(.caption.weight(.bold))
+                                .tracking(1.4)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if onlineStore.isLoading {
+                                ProgressView()
+                            } else {
+                                Button {
+                                    onlineStore.refresh()
+                                } label: {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(RoboTheme.red)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if let notice = onlineStore.notice, notice.enabled {
+                            TransparentBanner {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("ROBO NOTICE")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(RoboTheme.red)
+                                    Text(notice.message)
+                                        .font(.subheadline)
+                                    if let url = URL(string: notice.url), !notice.url.isEmpty {
+                                        Button("Open Notice") {
+                                            UIApplication.shared.open(url)
+                                        }
+                                        .font(.caption.weight(.semibold))
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(16)
+                            }
+                        }
+
+                        if let errorMessage = onlineStore.errorMessage {
+                            TransparentBanner {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("ONLINE CONTENT UNAVAILABLE")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(RoboTheme.red)
+                                    Text(errorMessage)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(16)
+                            }
+                        }
+
                         appList
                     }
                     .padding(.horizontal, 16)
@@ -137,26 +192,18 @@ private struct FunctionsView: View {
             }
             .navigationTitle("Functions")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: PatchProject.self) { project in
-                PatchDetailView(project: project)
+            .navigationDestination(for: RoboOnlinePackage.self) { package in
+                OnlinePatchDetailView(package: package)
             }
-        }
-    }
-
-    private var background: some View {
-        ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
-            StarField().ignoresSafeArea()
+            .task {
+                onlineStore.refreshIfNeeded()
+            }
         }
     }
 
     private var bannerPlaceholder: some View {
         TransparentBanner {
-            Color.clear
-                .frame(height: 190)
-                .overlay(alignment: .center) {
-                    EmptyView()
-                }
+            Color.clear.frame(height: 190)
         }
         .frame(height: 190)
         .accessibilityLabel("Banner video area")
@@ -164,35 +211,43 @@ private struct FunctionsView: View {
 
     private var appList: some View {
         VStack(spacing: 12) {
-            // Online catalog-backed apps are represented by repository games when available.
-            // Local patch projects remain available without inventing an API response.
-            let projects = patchStore.items.compactMap(\.project)
-            if projects.isEmpty {
+            if onlineStore.packages.isEmpty {
                 TransparentBanner {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("No apps available")
                             .font(.headline)
-                        Text("Online app information will appear here when the catalog is available.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            onlineStore.isLoading
+                                ? "Loading the latest online content..."
+                                : "No apps or patches are currently published."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(18)
                 }
             } else {
-                ForEach(groupedApps(from: projects), id: \.id) { app in
-                    NavigationLink(value: app.project) {
+                ForEach(onlineStore.packages) { package in
+                    NavigationLink(value: package) {
                         HStack(spacing: 14) {
-                            AppIconView(bundleID: app.bundleID)
+                            AppIconView(bundleID: package.bundleID ?? package.id)
+
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(app.name)
+                                Text(package.appName)
                                     .font(.headline.weight(.semibold))
                                     .foregroundStyle(.primary)
-                                Text(app.description)
+                                Text(package.name)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
+                                if !package.version.isEmpty {
+                                    Text("Version (package.version)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+
                             Spacer(minLength: 8)
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.bold))
@@ -210,9 +265,14 @@ private struct FunctionsView: View {
             }
         }
     }
+}
 
-    private struct PatchDetailView: View {
-    let project: PatchProject
+private struct OnlinePatchDetailView: View {
+    let package: RoboOnlinePackage
+
+    @EnvironmentObject private var patchStore: PatchProjectStore
+    @State private var project: PatchProject?
+    @State private var isDownloading = false
     @State private var isOn = false
     @State private var isBusy = false
     @State private var errorMessage: String?
@@ -223,6 +283,7 @@ private struct FunctionsView: View {
         ZStack {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             StarField().ignoresSafeArea()
+
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     TransparentBanner {
@@ -230,37 +291,105 @@ private struct FunctionsView: View {
                     }
                     .frame(height: 150)
 
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("ONLINE PATCHES")
                             .font(.caption.weight(.bold))
                             .tracking(1.3)
                             .foregroundStyle(.secondary)
-                        Text(project.name)
+
+                        Text(package.appName)
                             .font(.title3.weight(.bold))
-                        Text("Patches automatically restore when switched OFF.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+
+                        Text(package.name)
+                            .font(.headline)
+
+                        if !package.description.isEmpty {
+                            Text(package.description)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if !package.version.isEmpty {
+                            Text("Version (package.version)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    ForEach(project.rules) { rule in
-                        TransparentBanner {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(project.name)
-                                        .font(.headline.weight(.semibold))
-                                    Text(rule.relativePath)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                    if let project {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("PATCH CONTROLS")
+                                .font(.caption.weight(.bold))
+                                .tracking(1.2)
+                                .foregroundStyle(.secondary)
+
+                            Text("Patches automatically restore when switched OFF.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        ForEach(project.rules) { rule in
+                            TransparentBanner {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(project.name)
+                                            .font(.headline.weight(.semibold))
+                                        Text(rule.relativePath)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+
+                                    Spacer()
+
+                                    Toggle("", isOn: $isOn)
+                                        .labelsHidden()
+                                        .tint(RoboTheme.red)
+                                        .disabled(isBusy)
                                 }
-                                Spacer()
-                                Toggle("", isOn: $isOn)
-                                    .labelsHidden()
-                                    .tint(RoboTheme.red)
-                                    .disabled(isBusy)
+                                .padding(16)
                             }
-                            .padding(16)
+                        }
+                    } else {
+                        TransparentBanner {
+                            VStack(spacing: 12) {
+                                Image(systemName: "arrow.down.circle")
+                                    .font(.system(size: 30, weight: .semibold))
+                                    .foregroundStyle(RoboTheme.red)
+
+                                Text("Patch package not installed")
+                                    .font(.headline)
+
+                                Text("Download the package from the current online manifest first.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+
+                                Button {
+                                    downloadAndInstall()
+                                } label: {
+                                    Group {
+                                        if isDownloading {
+                                            ProgressView().tint(.white)
+                                        } else {
+                                            Text("Download & Install")
+                                        }
+                                    }
+                                    .font(.headline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .background(
+                                        RoboTheme.red,
+                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    )
+                                }
+                                .disabled(isDownloading)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(18)
                         }
                     }
 
@@ -274,105 +403,163 @@ private struct FunctionsView: View {
                 .padding(16)
             }
         }
-        .navigationTitle(project.name)
+        .navigationTitle(package.appName)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { isOn = DevicePatchService.latestReceipt(projectID: project.id) != nil }
+        .task {
+            reloadInstalledProject()
+        }
+        .onAppear {
+            isOn = project.map {
+                DevicePatchService.latestReceipt(projectID: $0.id) != nil
+            } ?? false
+        }
         .onChange(of: isOn) { value in
             value ? apply() : restore()
         }
         .alert("Restore Anyway", isPresented: $showRestoreAnyway) {
-            Button("Restore Anyway", role: .destructive) { restore(allowChangedTargets: true) }
-            Button("Cancel", role: .cancel) { isOn = true }
+            Button("Restore Anyway", role: .destructive) {
+                restore(allowChangedTargets: true)
+            }
+            Button("Cancel", role: .cancel) {
+                isOn = true
+            }
         } message: {
-            Text(changedPaths.isEmpty ? "The target changed after patching." : changedPaths.prefix(5).joined(separator: "\n"))
+            Text(
+                changedPaths.isEmpty
+                    ? "The target changed after patching."
+                    : changedPaths.prefix(5).joined(separator: "\n")
+            )
+        }
+    }
+
+    private func reloadInstalledProject() {
+        patchStore.reload()
+        project = patchStore.items.first(where: {
+            $0.origin?.packageIdentifier == package.id
+        })?.project
+
+        if let project {
+            isOn = DevicePatchService.latestReceipt(projectID: project.id) != nil
+        }
+    }
+
+    private func downloadAndInstall() {
+        guard !isDownloading else { return }
+
+        isDownloading = true
+        errorMessage = nil
+
+        Task {
+            do {
+                let data = try await RoboAPI.downloadPackage(id: package.id)
+                let origin = PatchPackageOrigin(
+                    repositoryName: "ROBO Online",
+                    repositoryURL: RoboAPI.baseURL.appendingPathComponent("v1/content/latest"),
+                    packageIdentifier: package.id
+                )
+
+                guard patchStore.importPackage(
+                    data: data,
+                    password: nil,
+                    origin: origin
+                ) else {
+                    throw RoboAPIError.server("Patch import is currently busy.")
+                }
+
+                for _ in 0..<80 {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    if !patchStore.isBusy { break }
+                }
+
+                await MainActor.run {
+                    patchStore.reload()
+                    project = patchStore.items.first(where: {
+                        $0.origin?.packageIdentifier == package.id
+                    })?.project
+                    isDownloading = false
+                    if project == nil {
+                        errorMessage = "The package was downloaded, but it could not be installed."
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    isDownloading = false
+                    errorMessage = error.localizedDescription
+                }
+            }
         }
     }
 
     private func apply() {
-        guard !isBusy else { return }
+        guard !isBusy, let project else {
+            isOn = false
+            return
+        }
+
         isBusy = true
         errorMessage = nil
+
         Task {
             do {
+                try await RoboAPI.requestWritePermit()
                 _ = try DevicePatchService.apply(project: project)
                 await MainActor.run { isBusy = false }
-                log("patch: applied \(project.name)")
+                log("patch: applied (project.name)")
             } catch {
                 await MainActor.run {
                     isBusy = false
                     isOn = false
                     errorMessage = error.localizedDescription
                 }
-                log("patch: apply failed \(project.name): \(error)")
+                log("patch: apply failed (project.name): (error)")
             }
         }
     }
 
     private func restore(allowChangedTargets: Bool = false) {
-        guard !isBusy, let receipt = DevicePatchService.latestReceipt(projectID: project.id) else { return }
+        guard !isBusy, let project,
+              let receipt = DevicePatchService.latestReceipt(projectID: project.id) else {
+            return
+        }
+
         isBusy = true
         errorMessage = nil
+
         Task {
             do {
+                try await RoboAPI.requestWritePermit()
+
                 if !allowChangedTargets {
                     let inspection = try DevicePatchService.inspectRestore(receipt: receipt)
                     if !inspection.changedTargets.isEmpty {
                         await MainActor.run {
-                            changedPaths = inspection.changedTargets.map(\.displayPath)
+                            changedPaths = inspection.changedTargets.map(\ .displayPath)
+                                .map { $0 }
                             isBusy = false
                             showRestoreAnyway = true
                         }
                         return
                     }
                 }
-                try DevicePatchService.restore(receipt: receipt, allowChangedTargets: allowChangedTargets)
-                await MainActor.run { isBusy = false; isOn = false }
-                log("patch: restored \(project.name)")
+
+                try DevicePatchService.restore(
+                    receipt: receipt,
+                    allowChangedTargets: allowChangedTargets
+                )
+
+                await MainActor.run {
+                    isBusy = false
+                    isOn = false
+                }
+                log("patch: restored (project.name)")
             } catch {
                 await MainActor.run {
                     isBusy = false
                     isOn = true
                     errorMessage = error.localizedDescription
                 }
-                log("patch: restore failed \(project.name): \(error)")
+                log("patch: restore failed (project.name): (error)")
             }
-        }
-    }
-}
-
-private struct AppItem: Identifiable {
-        let id: String
-        let name: String
-        let description: String
-        let bundleID: String
-        let project: PatchProject
-    }
-
-    private func groupedApps(from projects: [PatchProject]) -> [AppItem] {
-        var result: [AppItem] = []
-        var seen = Set<String>()
-        for project in projects {
-            for bundle in project.allBundleIdentifiers where seen.insert(bundle).inserted {
-                result.append(AppItem(
-                    id: bundle,
-                    name: appName(for: bundle),
-                    description: project.name,
-                    bundleID: bundle,
-                    project: project
-                ))
-            }
-        }
-        return result
-    }
-
-    private func appName(for bundle: String) -> String {
-        switch bundle {
-        case "com.dts.freefireth": return "Free Fire"
-        case "com.dts.freefiremax": return "Free Fire MAX"
-        case "com.dts.freefireindia": return "Free Fire India"
-        case "com.tencent.ig": return "PUBG Mobile"
-        case "com.pubg.imobile": return "PUBG Mobile India"
-        default: return bundle
         }
     }
 }
@@ -540,6 +727,8 @@ private struct KeyActivationView: View {
     @State private var noticeURL: URL?
     @AppStorage("robo.maskedKey") private var maskedKey = ""
     @AppStorage("robo.expiresAt") private var expiresAtString = ""
+    @AppStorage("robo.accessToken") private var accessToken = ""
+    @AppStorage("robo.refreshToken") private var refreshToken = ""
 
     var body: some View {
         ZStack {
@@ -628,6 +817,8 @@ private struct KeyActivationView: View {
                 await MainActor.run {
                     maskedKey = result.maskedKey
                     expiresAtString = result.expiresAt
+                    accessToken = result.accessToken ?? ""
+                    refreshToken = result.refreshToken ?? ""
                     isLoading = false
                     onActivated()
                 }
@@ -660,6 +851,17 @@ private enum RoboAPI {
         let enabled: Bool
         let message: String
         let url: String
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+            message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
+            url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case enabled, message, url
+        }
     }
 
     struct ActivationStart: Decodable {
@@ -704,11 +906,29 @@ private enum RoboAPI {
     }
 
     static func notice() async throws -> Notice {
-        var request = URLRequest(url: baseURL.appendingPathComponent("v1/robo/notice"))
+        var request = makeRequest(path: "v1/robo/notice")
         request.httpMethod = "GET"
-        request.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
         return try await send(request)
+    }
+
+    static func latestContent() async throws -> Data {
+        var request = makeRequest(path: "v1/content/latest")
+        request.httpMethod = "GET"
+        return try await sendData(request)
+    }
+
+    static func downloadPackage(id: String) async throws -> Data {
+        let escapedID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        var request = makeRequest(path: "v1/packages/\(escapedID)", authenticated: true)
+        request.httpMethod = "GET"
+        return try await sendData(request)
+    }
+
+    static func requestWritePermit() async throws {
+        var request = makeRequest(path: "v1/session/permit", authenticated: true)
+        request.httpMethod = "POST"
+        request.httpBody = Data("{}".utf8)
+        _ = try await sendData(request)
     }
 
     static func activate(key: String) async throws -> ActivationResult {
@@ -717,30 +937,20 @@ private enum RoboAPI {
             throw RoboAPIError.server("Please enter a license key.")
         }
 
-        // The current API contract accepts ONLY license_key at activation start.
-        let startBody: [String: String] = [
-            "license_key": trimmedKey
-        ]
+        let startBody: [String: String] = ["license_key": trimmedKey]
 
-        var startRequest = URLRequest(url: baseURL.appendingPathComponent("v1/activation/start"))
+        var startRequest = makeRequest(path: "v1/activation/start")
         startRequest.httpMethod = "POST"
-        startRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        startRequest.setValue("application/json", forHTTPHeaderField: "Accept")
-        startRequest.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
         startRequest.httpBody = try JSONEncoder().encode(startBody)
 
         let start: ActivationStart = try await send(startRequest)
 
-        // The current API contract requires ONLY activation_id for status.
         let statusBody: [String: String] = [
             "activation_id": start.activationID
         ]
 
-        var statusRequest = URLRequest(url: baseURL.appendingPathComponent("v1/activation/status"))
+        var statusRequest = makeRequest(path: "v1/activation/status")
         statusRequest.httpMethod = "POST"
-        statusRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        statusRequest.setValue("application/json", forHTTPHeaderField: "Accept")
-        statusRequest.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
         statusRequest.httpBody = try JSONEncoder().encode(statusBody)
 
         let status: ActivationStatus = try await send(statusRequest)
@@ -761,8 +971,35 @@ private enum RoboAPI {
         )
     }
 
+    private static func makeRequest(
+        path: String,
+        authenticated: Bool = false
+    ) -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        if authenticated,
+           let token = UserDefaults.standard.string(forKey: "robo.accessToken"),
+           !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        return request
+    }
+
     private static func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let data = try await sendData(request)
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw RoboAPIError.invalidResponse
+        }
+    }
+
+    private static func sendData(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request)
+
         guard let http = response as? HTTPURLResponse else {
             throw RoboAPIError.invalidResponse
         }
@@ -775,16 +1012,187 @@ private enum RoboAPI {
                 if let message = object["message"] as? String, !message.isEmpty {
                     throw RoboAPIError.server(message)
                 }
+                if let detail = object["detail"] as? String, !detail.isEmpty {
+                    throw RoboAPIError.server(detail)
+                }
             }
 
             throw RoboAPIError.server("HTTP \(http.statusCode)")
         }
 
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            throw RoboAPIError.invalidResponse
+        return data
+    }
+}
+
+private struct RoboOnlinePackage: Identifiable, Hashable {
+    let id: String
+    let appName: String
+    let name: String
+    let description: String
+    let version: String
+    let bundleID: String?
+}
+
+@MainActor
+private final class RoboOnlineContentStore: ObservableObject {
+    @Published private(set) var packages: [RoboOnlinePackage] = []
+    @Published private(set) var notice: RoboAPI.Notice?
+    @Published private(set) var isLoading = false
+    @Published private(set) var errorMessage: String?
+
+    private var didRefresh = false
+
+    func refreshIfNeeded() {
+        guard !didRefresh else { return }
+        didRefresh = true
+        refresh()
+    }
+
+    func refresh() {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+
+        Task {
+            do {
+                async let noticeResult = RoboAPI.notice()
+                async let contentData = RoboAPI.latestContent()
+
+                let notice = try await noticeResult
+                let data = try await contentData
+                let packages = Self.parsePackages(data)
+
+                await MainActor.run {
+                    self.notice = notice
+                    self.packages = packages
+                    self.isLoading = false
+
+                    if packages.isEmpty {
+                        self.errorMessage = "The online manifest returned no supported packages."
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.errorMessage = error.localizedDescription
+                }
+            }
         }
+    }
+
+    private static func parsePackages(_ data: Data) -> [RoboOnlinePackage] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else {
+            return []
+        }
+
+        var candidates: [[String: Any]] = []
+        collectPackageDictionaries(root, into: &candidates)
+
+        var seen = Set<String>()
+        var result: [RoboOnlinePackage] = []
+
+        for object in candidates {
+            guard let id = firstString(
+                object,
+                keys: ["package_id", "packageId", "packageID", "id"]
+            ),
+            !id.isEmpty,
+            let name = firstString(
+                object,
+                keys: ["name", "title", "package_name", "packageName"]
+            ),
+            !name.isEmpty else {
+                continue
+            }
+
+            let appName =
+                firstString(
+                    object,
+                    keys: ["app_name", "appName", "game", "app", "product", "display_name"]
+                )
+                ?? name
+
+            let description =
+                firstString(
+                    object,
+                    keys: ["description", "summary", "message", "details"]
+                )
+                ?? ""
+
+            let version =
+                firstString(
+                    object,
+                    keys: ["version", "content_version", "contentVersion"]
+                )
+                ?? ""
+
+            let bundleID = firstString(
+                object,
+                keys: ["bundle_id", "bundleID", "bundleIdentifier", "bundle_identifier"]
+            )
+
+            let key = id + "|" + name
+            guard seen.insert(key).inserted else { continue }
+
+            result.append(
+                RoboOnlinePackage(
+                    id: id,
+                    appName: appName,
+                    name: name,
+                    description: description,
+                    version: version,
+                    bundleID: bundleID
+                )
+            )
+        }
+
+        return result
+    }
+
+    private static func collectPackageDictionaries(
+        _ value: Any,
+        into result: inout [[String: Any]]
+    ) {
+        if let dictionary = value as? [String: Any] {
+            let keys = Set(dictionary.keys.map { $0.lowercased() })
+            let hasID = keys.contains("id")
+                || keys.contains("package_id")
+                || keys.contains("packageid")
+                || keys.contains("package_id")
+            let hasName = keys.contains("name")
+                || keys.contains("title")
+                || keys.contains("package_name")
+                || keys.contains("packagename")
+
+            if hasID && hasName {
+                result.append(dictionary)
+            }
+
+            for child in dictionary.values {
+                collectPackageDictionaries(child, into: &result)
+            }
+        } else if let array = value as? [Any] {
+            for child in array {
+                collectPackageDictionaries(child, into: &result)
+            }
+        }
+    }
+
+    private static func firstString(
+        _ dictionary: [String: Any],
+        keys: [String]
+    ) -> String? {
+        for key in keys {
+            guard let value = dictionary[key] else { continue }
+            if let string = value as? String {
+                let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            if let number = value as? NSNumber {
+                return number.stringValue
+            }
+        }
+        return nil
     }
 }
 
@@ -795,9 +1203,12 @@ private enum RoboAPIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidResponse: return "The server returned an invalid response."
-        case .invalidChallenge: return "The activation server returned an invalid challenge."
-        case .server(let message): return message
+        case .invalidResponse:
+            return "The server returned an invalid response."
+        case .invalidChallenge:
+            return "The activation server returned an invalid challenge."
+        case .server(let message):
+            return message
         }
     }
 }
