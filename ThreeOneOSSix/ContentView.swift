@@ -498,7 +498,6 @@ private struct OnlinePatchDetailView: View {
 
         isBusy = true
         errorMessage = nil
-
         Task {
             do {
                 try await RoboAPI.requestWritePermit()
@@ -997,7 +996,6 @@ private enum RoboAPI {
         }
 
         let startBody: [String: String] = ["license_key": trimmedKey]
-
         var startRequest = makeRequest(path: "v1/activation/start")
         startRequest.httpMethod = "POST"
         startRequest.httpBody = try JSONEncoder().encode(startBody)
@@ -1044,15 +1042,15 @@ private enum RoboAPI {
         let refreshToken =
             firstString(object, keys: ["refresh_token", "refreshToken"])
 
+        // IMPORTANT: Update Required must be controlled only by the server's
+        // explicit top-level "required_update" flag. Do not infer it from
+        // update metadata or alternate fields, otherwise a normal license
+        // response can incorrectly block activation.
+        let requiredUpdate = firstBool(object, keys: ["required_update"]) ?? false
+
         let updateObject =
             (object["update"] as? [String: Any])
             ?? (object["app_update"] as? [String: Any])
-            ?? (object["required_update"] as? [String: Any])
-
-        let requiredUpdate =
-            firstBool(object, keys: ["required_update", "update_required", "updateRequired"])
-            ?? firstBool(updateObject, keys: ["required", "required_update", "update_required"])
-            ?? false
 
         let updateName =
             firstString(updateObject, keys: ["name", "title", "update_name", "updateName"])
