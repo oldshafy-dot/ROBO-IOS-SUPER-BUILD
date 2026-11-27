@@ -697,7 +697,7 @@ private enum RoboAPI {
     }
 
     static func notice() async throws -> Notice {
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/v1/robo/notice"))
+        var request = URLRequest(url: baseURL.appendingPathComponent("v1/robo/notice"))
         request.httpMethod = "GET"
         request.setValue("ROBO", forHTTPHeaderField: "x-vita-product")
         return try await send(request)
@@ -721,7 +721,7 @@ private enum RoboAPI {
             "system_build": ProcessInfo.processInfo.operatingSystemVersionString,
             "device_model": UIDevice.current.model
         ]
-        var startRequest = URLRequest(url: baseURL.appendingPathComponent("api/v1/activation/start"))
+        var startRequest = URLRequest(url: baseURL.appendingPathComponent("v1/activation/start"))
         startRequest.httpMethod = "POST"
         startRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         startRequest.setValue("ROBO", forHTTPHeaderField: "x-vita-product")
@@ -745,7 +745,7 @@ private enum RoboAPI {
             "installation_id": installationID,
             "proof_signature": signature
         ]
-        var statusRequest = URLRequest(url: baseURL.appendingPathComponent("api/v1/activation/status"))
+        var statusRequest = URLRequest(url: baseURL.appendingPathComponent("v1/activation/status"))
         statusRequest.httpMethod = "POST"
         statusRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         statusRequest.setValue("ROBO", forHTTPHeaderField: "x-vita-product")
