@@ -1334,7 +1334,109 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
     }
 
     static func fetchPatchPackages(category: String, appName: String) async throws -> [RoboOnlinePackage] {
-        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\(category)") else {
+        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\\(category)") else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw RoboAPIError.invalidResponse
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw RoboAPIError.server("Patch options request failed (HTTP \\(http.statusCode)).")
+        }
+
+        let parsed = try parsePatchOptions(data: data, requestedCategory: category)
+        return parsed.filter { $0.available && $0.hasFile }.map {
+            RoboOnlinePackage(
+                id: $0.id,
+                appName: appName,
+                name: $0.name,
+                description: $0.description,
+                version: $0.version,
+                bundleID: $0.bundleID,
+                category: category
+            )
+        }
+    }
+
+    private struct ParsedPatchOption {
+        let id: String
+        let category: String
+        let name: String
+        let description: String
+        let version: String
+        let bundleID: String?
+        let available: Bool
+        let hasFile: Bool
+        let raw: [String: Any]
+    }
+
+    private static func parsePatchOptions(data: Data, requestedCategory: String) throws -> [ParsedPatchOption] {
+        let json = try JSONSerialization.jsonObject(with: data)
+
+        var dictionaries: [[String: Any]] = []
+        func walk(_ value: Any) {
+            if let object = value as? [String: Any] {
+                dictionaries.append(object)
+                for child in object.values { walk(child) }
+            } else if let array = value as? [Any] {
+                for child in array { walk(child) }
+            }
+        }
+        walk(json)
+
+        var result: [ParsedPatchOption] = []
+        var seen = Set<String>()
+
+        for object in dictionaries {
+            guard let id = firstString(object, keys: ["id", "option_id", "optionId"]),
+                  let name = firstString(object, keys: ["name", "title", "display_name", "displayName"]) else { continue }
+
+            let available = firstBool(object, keys: ["available", "is_available", "isAvailable", "enabled", "active"]) ?? true
+            let hasFileFlag = firstBool(object, keys: ["has_file", "hasFile", "file_available", "fileAvailable"])
+            let downloadURL = firstString(object, keys: ["download_url", "downloadUrl", "file_url", "fileUrl"])
+            let hasDownloadURL = !(downloadURL?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+
+            guard available else { continue }
+            guard hasFileFlag == true || hasDownloadURL || hasFileFlag == nil else { continue }
+
+            let categoryName = firstString(object, keys: ["category", "category_name", "categoryName"]) ?? requestedCategory
+            let key = categoryName + "|" + id
+            guard seen.insert(key).inserted else { continue }
+
+            result.append(
+                ParsedPatchOption(
+                    id: id,
+                    category: categoryName,
+                    name: name,
+                    description: firstString(object, keys: ["description", "details", "summary"]) ?? "",
+                    version: firstString(object, keys: ["version", "patch_version", "patchVersion"]) ?? "",
+                    bundleID: firstString(object, keys: ["bundle_id", "bundleID", "bundleId"]),
+                    available: true,
+                    hasFile: hasFileFlag == true || hasDownloadURL,
+                    raw: object
+                )
+            )
+        }
+
+        guard !dictionaries.isEmpty else {
+            throw RoboAPIError.invalidResponse
+        }
+        return result
+    }
+
+    static func downloadPackage(id: String, category: String) async throws -> Data {
+        let packages = try await fetchPatchPackages(category: category, appName: "")
+        guard packages.contains(where: { $0.id == id }) else {
+            throw RoboAPIError.server("Patch is no longer available.")
+        }
+
+        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\\(category)") else {
             throw RoboAPIError.invalidResponse
         }
 
@@ -1345,90 +1447,26 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
-            throw RoboAPIError.server("Patch options request failed.")
-        }
-
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let categoriesObject = root["categories"] as? [[String: Any]] else {
-            throw RoboAPIError.invalidResponse
-        }
-
-        var result: [RoboOnlinePackage] = []
-        for categoryObject in categoriesObject {
-            let options = (categoryObject["options"] as? [[String: Any]]) ?? []
-            for option in options {
-                guard let id = option["id"] as? String,
-                      let name = option["name"] as? String,
-                      (option["available"] as? Bool) == true else { continue }
-
-                // Some server versions omit has_file even when a valid download_url exists.
-                // Treat an explicit download URL as proof that the patch has a file.
-                let hasFile = (option["has_file"] as? Bool) ?? false
-                let hasDownloadURL = (option["download_url"] as? String)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .isEmpty == false
-                guard hasFile || hasDownloadURL else { continue }
-
-                result.append(
-                    RoboOnlinePackage(
-                        id: id,
-                        appName: appName,
-                        name: name,
-                        description: option["description"] as? String ?? "",
-                        version: "",
-                        bundleID: nil,
-                        category: category
-                    )
-                )
-            }
-        }
-        return result
-    }
-
-    static func downloadPackage(id: String, category: String) async throws -> Data {
-        // Always fetch the current option list immediately before downloading.
-        // The backend's signed download URLs are short-lived.
-        let packages = try await fetchPatchPackages(category: category, appName: "")
-        guard packages.contains(where: { $0.id == id }) else {
-            throw RoboAPIError.server("Patch is no longer available.")
-        }
-
-        guard let url = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options?category=\(category)") else {
-            throw RoboAPIError.invalidResponse
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let categoriesObject = root["categories"] as? [[String: Any]] else {
             throw RoboAPIError.server("Patch download information could not be refreshed.")
         }
 
-        for categoryObject in categoriesObject {
-            for option in (categoryObject["options"] as? [[String: Any]]) ?? [] {
-                guard (option["id"] as? String) == id,
-                      (option["available"] as? Bool) == true,
-                      let downloadURLString = option["download_url"] as? String,
-                      let downloadURL = URL(string: downloadURLString),
-                      downloadURL.scheme?.lowercased() == "https" else { continue }
+        let parsedOptions = try parsePatchOptions(data: data, requestedCategory: category)
+        for option in parsedOptions where option.id == id {
+            guard let downloadURLString = firstString(option.raw, keys: ["download_url", "downloadUrl", "file_url", "fileUrl"]),
+                  let downloadURL = URL(string: downloadURLString),
+                  downloadURL.scheme?.lowercased() == "https" else { continue }
 
-                var downloadRequest = URLRequest(url: downloadURL)
-                downloadRequest.httpMethod = "GET"
-                downloadRequest.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-                let (patchData, patchResponse) = try await URLSession.shared.data(for: downloadRequest)
+            var downloadRequest = URLRequest(url: downloadURL)
+            downloadRequest.httpMethod = "GET"
+            downloadRequest.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+            let (patchData, patchResponse) = try await URLSession.shared.data(for: downloadRequest)
 
-                guard let patchHTTP = patchResponse as? HTTPURLResponse,
-                      (200..<300).contains(patchHTTP.statusCode),
-                      !patchData.isEmpty else {
-                    throw RoboAPIError.server("Patch download failed or its download URL expired.")
-                }
-                return patchData
+            guard let patchHTTP = patchResponse as? HTTPURLResponse,
+                  (200..<300).contains(patchHTTP.statusCode),
+                  !patchData.isEmpty else {
+                throw RoboAPIError.server("Patch download failed or its download URL expired.")
             }
+            return patchData
         }
 
         throw RoboAPIError.server("Patch is no longer available.")
