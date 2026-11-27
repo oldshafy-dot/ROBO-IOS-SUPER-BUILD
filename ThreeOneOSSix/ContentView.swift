@@ -1359,8 +1359,15 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
             for option in options {
                 guard let id = option["id"] as? String,
                       let name = option["name"] as? String,
-                      (option["available"] as? Bool) == true,
-                      (option["has_file"] as? Bool) == true else { continue }
+                      (option["available"] as? Bool) == true else { continue }
+
+                // Some server versions omit has_file even when a valid download_url exists.
+                // Treat an explicit download URL as proof that the patch has a file.
+                let hasFile = (option["has_file"] as? Bool) ?? false
+                let hasDownloadURL = (option["download_url"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .isEmpty == false
+                guard hasFile || hasDownloadURL else { continue }
 
                 result.append(
                     RoboOnlinePackage(
@@ -1406,7 +1413,6 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
             for option in (categoryObject["options"] as? [[String: Any]]) ?? [] {
                 guard (option["id"] as? String) == id,
                       (option["available"] as? Bool) == true,
-                      (option["has_file"] as? Bool) == true,
                       let downloadURLString = option["download_url"] as? String,
                       let downloadURL = URL(string: downloadURLString),
                       downloadURL.scheme?.lowercased() == "https" else { continue }
