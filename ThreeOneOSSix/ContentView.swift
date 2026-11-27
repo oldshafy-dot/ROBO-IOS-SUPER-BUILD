@@ -653,7 +653,8 @@ private struct KeyActivationView: View {
 // MARK: - API
 
 private enum RoboAPI {
-    static let baseURL = URL(string: "https://api.shafay.site/api")!
+    static let baseURL = URL(string: "https://api.shafay.site")!
+    static let productHeaderValue = "robo"
 
     struct Notice: Decodable {
         let enabled: Bool
@@ -663,14 +664,8 @@ private enum RoboAPI {
 
     struct ActivationStart: Decodable {
         let activationID: String
-        let pollToken: String
-        let challengeID: String
-        let challenge: String
         enum CodingKeys: String, CodingKey {
             case activationID = "activation_id"
-            case pollToken = "poll_token"
-            case challengeID = "challenge_id"
-            case challenge
         }
     }
 
@@ -685,7 +680,17 @@ private enum RoboAPI {
 
     struct ActivationStatus: Decodable {
         let status: String
+        let accessToken: String?
+        let refreshToken: String?
         let credentials: Credentials?
+
+        enum CodingKeys: String, CodingKey {
+            case status
+            case accessToken = "access_token"
+            case refreshToken = "refresh_token"
+            case credentials
+        }
+
         struct Credentials: Decodable {
             let profile: Profile
         }
@@ -694,79 +699,87 @@ private enum RoboAPI {
     struct ActivationResult {
         let maskedKey: String
         let expiresAt: String
+        let accessToken: String?
+        let refreshToken: String?
     }
 
     static func notice() async throws -> Notice {
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/robo/notice"))
         request.httpMethod = "GET"
-        request.setValue("ROBO", forHTTPHeaderField: "x-vita-product")
+        request.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         return try await send(request)
     }
 
     static func activate(key: String) async throws -> ActivationResult {
-        let privateKey = P256.Signing.PrivateKey()
-        let publicKey = privateKey.publicKey.x963Representation.base64EncodedString()
-        let installationID = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
-        let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
-        let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw RoboAPIError.server("Please enter a license key.")
+        }
 
-        let startBody: [String: Any] = [
-            "license_key": key.trimmingCharacters(in: .whitespacesAndNewlines),
-            "installation_id": installationID,
-            "device_hwid": installationID,
-            "public_key": publicKey,
-            "app_version": appVersion,
-            "app_build": appBuild,
-            "system_version": UIDevice.current.systemVersion,
-            "system_build": ProcessInfo.processInfo.operatingSystemVersionString,
-            "device_model": UIDevice.current.model
+        // The current API contract accepts ONLY license_key at activation start.
+        let startBody: [String: String] = [
+            "license_key": trimmedKey
         ]
+
         var startRequest = URLRequest(url: baseURL.appendingPathComponent("v1/activation/start"))
         startRequest.httpMethod = "POST"
         startRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        startRequest.setValue("ROBO", forHTTPHeaderField: "x-vita-product")
-        startRequest.httpBody = try JSONSerialization.data(withJSONObject: startBody)
+        startRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        startRequest.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
+        startRequest.httpBody = try JSONEncoder().encode(startBody)
 
-        let start: ActivationStart
-        do {
-            start = try await send(startRequest)
-        } catch {
-            throw RoboAPIError.server(error.localizedDescription)
-        }
+        let start: ActivationStart = try await send(startRequest)
 
-        guard let challengeData = Data(base64Encoded: start.challenge) else {
-            throw RoboAPIError.invalidChallenge
-        }
-        let signature = try privateKey.signature(for: challengeData).rawRepresentation.base64EncodedString()
-        let statusBody: [String: Any] = [
-            "activation_id": start.activationID,
-            "poll_token": start.pollToken,
-            "challenge_id": start.challengeID,
-            "installation_id": installationID,
-            "proof_signature": signature
+        // The current API contract requires ONLY activation_id for status.
+        let statusBody: [String: String] = [
+            "activation_id": start.activationID
         ]
+
         var statusRequest = URLRequest(url: baseURL.appendingPathComponent("v1/activation/status"))
         statusRequest.httpMethod = "POST"
         statusRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        statusRequest.setValue("ROBO", forHTTPHeaderField: "x-vita-product")
-        statusRequest.httpBody = try JSONSerialization.data(withJSONObject: statusBody)
+        statusRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        statusRequest.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
+        statusRequest.httpBody = try JSONEncoder().encode(statusBody)
+
         let status: ActivationStatus = try await send(statusRequest)
-        guard status.status == "active", let profile = status.credentials?.profile else {
+
+        guard status.status.lowercased() == "active" else {
             throw RoboAPIError.server("License activation was not completed.")
         }
-        return ActivationResult(maskedKey: profile.maskedKey, expiresAt: profile.expiresAt)
+
+        guard let profile = status.credentials?.profile else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        return ActivationResult(
+            maskedKey: profile.maskedKey,
+            expiresAt: profile.expiresAt,
+            accessToken: status.accessToken,
+            refreshToken: status.refreshToken
+        )
     }
 
     private static func send<T: Decodable>(_ request: URLRequest) async throws -> T {
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw RoboAPIError.invalidResponse }
+        guard let http = response as? HTTPURLResponse else {
+            throw RoboAPIError.invalidResponse
+        }
+
         guard (200..<300).contains(http.statusCode) else {
-            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = object["error"] as? String {
-                throw RoboAPIError.server(error)
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let error = object["error"] as? String, !error.isEmpty {
+                    throw RoboAPIError.server(error)
+                }
+                if let message = object["message"] as? String, !message.isEmpty {
+                    throw RoboAPIError.server(message)
+                }
             }
+
             throw RoboAPIError.server("HTTP \(http.statusCode)")
         }
+
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
