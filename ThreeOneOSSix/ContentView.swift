@@ -242,7 +242,7 @@ private struct FunctionsView: View {
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
                                 if !package.version.isEmpty {
-                                    Text("Version (package.version)")
+                                    Text("Version \\(package.version)")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -533,8 +533,7 @@ private struct OnlinePatchDetailView: View {
                     let inspection = try DevicePatchService.inspectRestore(receipt: receipt)
                     if !inspection.changedTargets.isEmpty {
                         await MainActor.run {
-                            changedPaths = inspection.changedTargets.map(\ .displayPath)
-                                .map { $0 }
+                            changedPaths = inspection.changedTargets.map(\\.displayPath)
                             isBusy = false
                             showRestoreAnyway = true
                         }
