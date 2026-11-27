@@ -487,7 +487,7 @@ private struct OnlinePatchDetailView: View {
                         }
 
                         if !package.version.isEmpty {
-                            Text("Version (package.version)")
+                            Text("Version \(package.version)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -679,14 +679,14 @@ private struct OnlinePatchDetailView: View {
                 try await RoboAPI.requestWritePermit()
                 _ = try DevicePatchService.apply(project: project)
                 await MainActor.run { isBusy = false }
-                log("patch: applied (project.name)")
+                log("patch: applied \(project.name)")
             } catch {
                 await MainActor.run {
                     isBusy = false
                     isOn = false
                     errorMessage = error.localizedDescription
                 }
-                log("patch: apply failed (project.name): (error)")
+                log("patch: apply failed \(project.name): \(error)")
             }
         }
     }
@@ -725,14 +725,14 @@ private struct OnlinePatchDetailView: View {
                     isBusy = false
                     isOn = false
                 }
-                log("patch: restored (project.name)")
+                log("patch: restored \(project.name)")
             } catch {
                 await MainActor.run {
                     isBusy = false
                     isOn = true
                     errorMessage = error.localizedDescription
                 }
-                log("patch: restore failed (project.name): (error)")
+                log("patch: restore failed \(project.name): \(error)")
             }
         }
     }
@@ -849,7 +849,7 @@ private struct AccountView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(remaining > 0 ? .green : RoboTheme.red)
 
-                Text("Expires (formattedExpiry)")
+                Text("Expires \(formattedExpiry)")
                     .font(.subheadline.weight(.semibold))
 
                 Text("ROBO iOS")
@@ -1208,8 +1208,8 @@ private struct KeyActivationView: View {
 
 // MARK: - API
 
-private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.site")!
-    static let productHeaderValue = "robo"
+private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashexternal.lovable.app")!
+    static let productHeaderValue = "ROBO"
 
     struct Notice: Decodable {
         let enabled: Bool
@@ -1455,7 +1455,7 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://api.shafay.s
     }
 
     static func requestWritePermit() async throws {
-        var request = makeRequest(path: "v1/session/permit", authenticated: true)
+        var request = makeRequest(path: "api/v1/write-permit", authenticated: true)
         request.httpMethod = "POST"
         request.httpBody = Data("{}".utf8)
         _ = try await sendData(request)
