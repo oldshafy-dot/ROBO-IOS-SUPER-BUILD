@@ -59,6 +59,8 @@ struct ContentView: View {
                     .tag(2)
             }
             .toolbar(.hidden, for: .tabBar)
+            .background(Color.clear)
+            .scrollContentBackground(.hidden)
 
             HStack(spacing: 20) {
                 RoboBottomBarButton(
@@ -92,6 +94,7 @@ struct ContentView: View {
     }
 
     private func restartAfterThemeChange() {
+        bannerPlayer.stop()
         selectedTab = 0
         isVerifyingLicense = true
         Task { @MainActor in
@@ -120,6 +123,7 @@ struct ContentView: View {
             expiresAtString = result.expiresAt
             isVerifyingLicense = false
         } catch {
+            bannerPlayer.stop()
             activated = false
             maskedKey = ""
             expiresAtString = ""
@@ -301,7 +305,6 @@ private final class RoboBannerPlayer: ObservableObject {
 
     init() {
         configureAudio()
-        syncTheme()
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: nil,
@@ -342,6 +345,12 @@ private final class RoboBannerPlayer: ObservableObject {
         player.replaceCurrentItem(with: item)
         player.actionAtItemEnd = .none
         player.play()
+    }
+
+    func stop() {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        currentTheme = nil
     }
 
     private func configureAudio() {
@@ -492,7 +501,8 @@ private struct FunctionsView: View {
                         )
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
+                    .padding(.top, 14)
+                    .padding(.bottom, 92)
                 }
             }
             .navigationTitle("Functions")
@@ -1014,7 +1024,9 @@ private struct AccountView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    .padding(16)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 92)
                 }
             }
             .navigationTitle("Account")
