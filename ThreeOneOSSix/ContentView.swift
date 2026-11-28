@@ -60,7 +60,7 @@ struct ContentView: View {
             }
             .toolbar(.hidden, for: .tabBar)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 20) {
                 RoboBottomBarButton(
                     title: "Functions",
                     systemImage: "square.grid.2x2.fill",
@@ -85,18 +85,9 @@ struct ContentView: View {
                     selectedTab = 2
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(.black.opacity(0.78))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color.white.opacity(0.20), lineWidth: 0.8)
-            )
-            .padding(.horizontal, 28)
-            .padding(.bottom, 10)
+            .frame(height: 62)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
         }
     }
 
@@ -524,10 +515,8 @@ private struct OnlineAppSelectionCard: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.clear)
-                    Image(iconName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 40, height: 40)
+                    RoboAppIconResourceView(resourceName: iconName)
+                        .frame(width: 44, height: 44)
                 }
                 .frame(width: 58, height: 58)
 
@@ -1011,14 +1000,14 @@ private struct AccountView: View {
                         brandBanner
                         licenseBanner
                         themeBanner
-                        Button(role: .destructive, action: onSignOut) {
+                        Button(action: onSignOut) {
                             Text("Sign Out")
                                 .font(.headline.weight(.semibold))
+                                .foregroundStyle(RoboTheme.red)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
+                                .padding(.vertical, 15)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(RoboTheme.red)
+                        .buttonStyle(.plain)
                     }
                     .padding(16)
                 }
@@ -1178,10 +1167,16 @@ private struct AccountView: View {
 private struct LogsBackgroundView: View {
     var body: some View {
         ZStack {
-            RoboBackground().ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             StarField().ignoresSafeArea()
+
             LogView()
+                .background(Color.clear)
+                .scrollContentBackground(.hidden)
+                .foregroundStyle(.white)
         }
+        .background(Color.black)
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
 }
 
@@ -2133,20 +2128,47 @@ private struct RoboBottomBarButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
+            VStack(spacing: 5) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 19, weight: .semibold))
+
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(isSelected ? RoboTheme.red : Color.white.opacity(0.88))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(isSelected ? RoboTheme.red.opacity(0.95) : Color.white.opacity(0.06))
-            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct RoboAppIconResourceView: View {
+    let resourceName: String
+
+    var body: some View {
+        Group {
+            if let image = loadImage() {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "app.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(RoboTheme.red)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 0.6)
+        )
+    }
+
+    private func loadImage() -> UIImage? {
+        guard let path = Bundle.main.path(forResource: resourceName, ofType: nil) else {
+            return nil
+        }
+        return UIImage(contentsOfFile: path)
     }
 }
