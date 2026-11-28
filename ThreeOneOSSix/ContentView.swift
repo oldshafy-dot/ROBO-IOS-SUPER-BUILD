@@ -523,10 +523,20 @@ private struct OnlinePatchDetailView: View {
 
                                     Spacer()
 
-                                    Toggle("", isOn: $isOn)
-                                        .labelsHidden()
-                                        .tint(RoboTheme.red)
-                                        .disabled(isBusy)
+                                    Toggle("", isOn: Binding(
+                                        get: { isOn },
+                                        set: { newValue in
+                                            isOn = newValue
+                                            if newValue {
+                                                apply()
+                                            } else {
+                                                restore()
+                                            }
+                                        }
+                                    ))
+                                    .labelsHidden()
+                                    .tint(RoboTheme.red)
+                                    .disabled(isBusy)
                                 }
                                 .padding(16)
                             }
@@ -620,9 +630,6 @@ private struct OnlinePatchDetailView: View {
             isOn = project.map {
                 DevicePatchService.latestReceipt(projectID: $0.id) != nil
             } ?? false
-        }
-        .onChange(of: isOn) { value in
-            value ? apply() : restore()
         }
         .alert("Restore Anyway", isPresented: $showRestoreAnyway) {
             Button("Restore Anyway", role: .destructive) {
