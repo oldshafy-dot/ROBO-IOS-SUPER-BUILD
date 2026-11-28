@@ -23,7 +23,7 @@ struct ContentView: View {
             }
         }
         .tint(RoboTheme.red)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .task {
             await verifySavedLicenseOnLaunch()
         }
@@ -88,7 +88,7 @@ struct ContentView: View {
 private struct LicenseVerificationGateView: View {
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            RoboBackground().ignoresSafeArea()
             StarField().ignoresSafeArea()
 
             VStack(spacing: 18) {
@@ -121,7 +121,7 @@ private struct StartupUpdateGateView: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            RoboBackground().ignoresSafeArea()
             StarField().ignoresSafeArea()
 
             VStack(spacing: 22) {
@@ -195,9 +195,36 @@ private struct StartupUpdateGateView: View {
 
 // MARK: - Theme
 
+private struct RoboBackground: View {
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                LinearGradient(
+                    colors: [RoboTheme.redBackgroundTop, RoboTheme.redBackgroundBottom],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                Circle()
+                    .fill(Color.white.opacity(0.055))
+                    .frame(width: proxy.size.width * 1.05)
+                    .offset(x: proxy.size.width * 0.34, y: -proxy.size.height * 0.18)
+
+                Circle()
+                    .fill(Color.black.opacity(0.045))
+                    .frame(width: proxy.size.width * 0.95)
+                    .offset(x: -proxy.size.width * 0.40, y: proxy.size.height * 0.43)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 private enum RoboTheme {
-    static let red = Color(red: 0.95, green: 0.04, blue: 0.10)
+    static let red = Color(red: 0.92, green: 0.03, blue: 0.08)
     static let green = Color.green
+    static let redBackgroundTop = Color(red: 1.00, green: 0.18, blue: 0.20)
+    static let redBackgroundBottom = Color(red: 0.70, green: 0.00, blue: 0.04)
 }
 
 private struct StarField: View {
@@ -249,7 +276,7 @@ private struct TransparentBanner<Content: View>: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.primary.opacity(0.07), lineWidth: 0.6)
+                .stroke(Color.black.opacity(0.82), lineWidth: 0.8)
         )
     }
 }
@@ -260,7 +287,7 @@ private struct FunctionsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(uiColor: .systemBackground).ignoresSafeArea()
+                RoboBackground().ignoresSafeArea()
                 StarField().ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
@@ -311,7 +338,7 @@ private struct OnlineAppSelectionCard: View {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(.primary.opacity(0.07))
+                        .fill(.clear)
                     Image(systemName: "gamecontroller.fill")
                         .font(.system(size: 23, weight: .semibold))
                         .foregroundStyle(RoboTheme.red)
@@ -353,7 +380,7 @@ private struct OnlineAppDetailView: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            RoboBackground().ignoresSafeArea()
             StarField().ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
@@ -466,7 +493,7 @@ private struct OnlinePatchDetailView: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            RoboBackground().ignoresSafeArea()
             StarField().ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
@@ -493,13 +520,14 @@ private struct OnlinePatchDetailView: View {
                             }
                         } label: {
                             Text(isOn ? "RESTORE" : "INJECT")
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                                .foregroundStyle(isOn ? Color.red : RoboTheme.green)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 17)
-                                .background(
-                                    isOn ? Color.secondary : RoboTheme.red,
-                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .background(.clear)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(Color.black, lineWidth: 1.1)
                                 )
                         }
                         .disabled(isBusy)
@@ -789,7 +817,7 @@ private struct AccountView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(uiColor: .systemBackground).ignoresSafeArea()
+                RoboBackground().ignoresSafeArea()
                 StarField().ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
@@ -919,7 +947,7 @@ private struct AccountView: View {
 private struct LogsBackgroundView: View {
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            RoboBackground().ignoresSafeArea()
             StarField().ignoresSafeArea()
             LogView()
         }
@@ -936,7 +964,7 @@ private struct StartupUpdateView: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            RoboBackground().ignoresSafeArea()
             StarField().ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
@@ -1051,7 +1079,7 @@ private struct KeyActivationView: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            RoboBackground().ignoresSafeArea()
             StarField().ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
