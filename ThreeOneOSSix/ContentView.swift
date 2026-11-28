@@ -90,7 +90,9 @@ struct ContentView: View {
             .frame(height: 62)
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
+            .background(Color.clear)
         }
+        .background(Color.black.ignoresSafeArea())
     }
 
     private func restartAfterThemeChange() {
@@ -572,10 +574,10 @@ private struct OnlineAppDetailView: View {
                 VStack(spacing: 14) {
                     TransparentBanner {
                         BannerVideoView()
-                            .frame(height: 150)
+                             .frame(height: 190)
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
-                    .frame(height: 150)
+                    .frame(height: 190)
 
                     Text(appName)
                         .font(.title2.weight(.bold))
@@ -687,10 +689,10 @@ private struct OnlinePatchDetailView: View {
                 VStack(spacing: 16) {
                     TransparentBanner {
                         BannerVideoView()
-                            .frame(height: 150)
+                             .frame(height: 190)
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
-                    .frame(height: 150)
+                    .frame(height: 190)
 
                     VStack(spacing: 10) {
                         Text(package.name)
