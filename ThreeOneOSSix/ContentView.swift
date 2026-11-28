@@ -188,7 +188,7 @@ private struct UnsupportedStartupVersionView: View {
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
 
-                Text("Please use another supported iOS version, or use the main Robo iOS build.")
+                Text("Please use another supported iOS version, or use the main AIRLIFT build.")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.78))
                     .multilineTextAlignment(.center)
@@ -223,7 +223,7 @@ private struct LicenseVerificationGateView: View {
                     .tint(RoboTheme.red)
                     .scaleEffect(1.2)
 
-                Text("ROBO iOS")
+                Text("AIRLIFT")
                     .font(.system(size: 30, weight: .bold, design: .rounded))
 
                 Text("Verifying license...")
@@ -258,7 +258,7 @@ private struct StartupUpdateGateView: View {
                     .font(.system(size: 54, weight: .semibold))
                     .foregroundStyle(RoboTheme.red)
 
-                Text("ROBO iOS")
+                Text("AIRLIFT")
                     .font(.largeTitle.weight(.bold))
 
                 if isChecking {
@@ -1193,7 +1193,7 @@ private struct AccountView: View {
                     Text("App Name")
                         .foregroundStyle(.white)
                     Spacer()
-                    Text("ROBO iOS")
+                    Text("AIRLIFT")
                         .fontWeight(.semibold)
                         .foregroundStyle(.white)
                 }
@@ -1214,7 +1214,7 @@ private struct AccountView: View {
     private var brandBanner: some View {
         TransparentBanner {
             HStack(spacing: 10) {
-                Text("ROBO iOS")
+                Text("AIRLIFT")
                     .font(.title3.weight(.bold))
                 Text("SUPER BUILD")
                     .font(.caption.weight(.bold))
@@ -1250,7 +1250,7 @@ private struct AccountView: View {
                     Text("Expires \(formattedExpiry)")
                         .font(.subheadline.weight(.semibold))
 
-                    Text("ROBO iOS")
+                    Text("AIRLIFT")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                 }
@@ -1368,7 +1368,7 @@ private struct StartupUpdateView: View {
                 VStack(spacing: 20) {
                     Spacer(minLength: 70)
 
-                    Text("ROBO iOS")
+                    Text("AIRLIFT")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
 
                     Text("UPDATE")
@@ -1395,7 +1395,7 @@ private struct StartupUpdateView: View {
                                     .tracking(1.3)
                                     .foregroundStyle(RoboTheme.red)
 
-                                Text(update.name.isEmpty ? "ROBO iOS Update" : update.name)
+                                Text(update.name.isEmpty ? "AIRLIFT Update" : update.name)
                                     .font(.title2.weight(.bold))
                                     .multilineTextAlignment(.center)
 
@@ -1481,7 +1481,7 @@ private struct KeyActivationView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
                     Spacer(minLength: 48)
-                    Text("ROBO iOS")
+                    Text("AIRLIFT")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                     Text("SUPER BUILD")
                         .font(.caption.weight(.bold))
@@ -1711,7 +1711,7 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
 
             if isRequired == true {
                 let source = updateObject ?? object
-                let name = firstString(source, keys: ["name", "title", "update_name", "updateName", "update_title", "updateTitle"]) ?? "ROBO iOS Update"
+                let name = firstString(source, keys: ["name", "title", "update_name", "updateName", "update_title", "updateTitle"]) ?? "AIRLIFT Update"
                 let version = firstString(source, keys: ["version", "update_version", "updateVersion"]) ?? ""
                 let urlString = firstString(source, keys: ["url", "download_url", "downloadUrl", "install_url", "installUrl", "update_url", "updateUrl"])
                 result = StartupUpdate(required: true, name: name, version: version, url: urlString.flatMap(URL.init(string:)))
