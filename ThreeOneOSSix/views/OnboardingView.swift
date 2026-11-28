@@ -18,6 +18,7 @@ import SwiftUI
 struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appLanguage) private var language
+    @AppStorage("robo.theme") private var themeKey = "red"
     var onComplete: () -> Void
 
     private var versions: (major: Int, minor: Int, patch: Int) { AppInfo.versionTuple }
@@ -50,7 +51,7 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            AppTheme.pageBackground
+            RoboBackground()
                 .ignoresSafeArea()
 
             ScrollView(.vertical, showsIndicators: false) {
@@ -75,7 +76,8 @@ struct OnboardingView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             controls
         }
-        .tint(AppTheme.accent)
+        .tint(RoboTheme.red)
+        .id(themeKey)
     }
 
     private var header: some View {
@@ -96,7 +98,7 @@ struct OnboardingView: View {
     private var statusBadge: some View {
         HStack(spacing: 10) {
             Image(systemName: supported ? "checkmark.seal.fill" : "xmark.octagon.fill")
-                .foregroundStyle(supported ? Color.green : Color.red)
+                .foregroundStyle(supported ? RoboTheme.red : RoboTheme.red)
                 .font(.title3)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -111,7 +113,7 @@ struct OnboardingView: View {
         }
         .padding(14)
         .background(
-            (supported ? Color.green : Color.red).opacity(0.10),
+            RoboTheme.red.opacity(0.10),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .accessibilityElement(children: .combine)
@@ -185,9 +187,10 @@ struct OnboardingView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(
-            Color(uiColor: .secondarySystemBackground),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .background(.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.black.opacity(0.82), lineWidth: 0.8)
         )
     }
 
@@ -197,15 +200,19 @@ struct OnboardingView: View {
                 onComplete()
             } label: {
                 HStack(spacing: 6) {
-                    Text(language.text("common.next"))
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .accessibilityHidden(true)
+                    Text(language.text(supported ? "common.next" : "onboarding.support_no"))
+                    if supported {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .tint(RoboTheme.red)
             .controlSize(.large)
+            .disabled(!supported)
         }
         .frame(maxWidth: 560)
         .padding(.horizontal, 20)
