@@ -786,6 +786,27 @@ private struct OnlinePatchDetailView: View {
                             if isOn {
                                 restore()
                             } else {
+                                apply()
+                            }
+                        } label: {
+                            Text(isOn ? "RESTORE" : "INJECT")
+                                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 17)
+                                .background(
+                                    isOn ? Color.red : Color.green,
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                )
+                        }
+                        .disabled(isBusy)
+
+                        if project.rules.isEmpty {
+                            Text("Injector is ready.")
+                                .font(.footnote)
+                                .foregroundStyle(.white)
+                        }
+                    } else {
                         TransparentBanner {
                             VStack(spacing: 12) {
                                 Image(systemName: anotherAppliedProjectName == nil ? "arrow.down.circle" : "arrow.uturn.left.circle")
