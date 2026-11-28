@@ -1400,9 +1400,12 @@ private struct KeyActivationView: View {
                         .padding(18)
                     }
 
-                    Text("ROBO iOS information")
-                        .font(.headline)
-                    Text("This is no key? Contact your seller.\nThis is a project of Robo Mods.")
+                    Text("No key, contact your seller.")
+                        .multilineTextAlignment(.center)
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+
+                    Text("This project of Robo Mods.")
                         .multilineTextAlignment(.center)
                         .font(.subheadline)
                         .foregroundStyle(.white)
