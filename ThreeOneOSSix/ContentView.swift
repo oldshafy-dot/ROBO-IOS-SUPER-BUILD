@@ -455,8 +455,14 @@ private struct OnlinePatchDetailView: View {
     @State private var errorMessage: String?
     @State private var statusMessage: String?
     @State private var operationStartedAt: Date?
+    @State private var operationKind: OperationKind?
     @State private var showRestoreAnyway = false
     @State private var changedPaths: [String] = []
+
+    private enum OperationKind {
+        case inject
+        case restore
+    }
 
     var body: some View {
         ZStack {
@@ -547,7 +553,7 @@ private struct OnlinePatchDetailView: View {
                     if isBusy {
                         TransparentBanner {
                             VStack(spacing: 10) {
-                                Text(isOn ? "INJECTING" : "RESTORING")
+                                Text(operationKind == .restore ? "RESTORING" : "INJECTING")
                                     .font(.caption.weight(.bold))
                                     .tracking(1.1)
 
@@ -600,12 +606,6 @@ private struct OnlinePatchDetailView: View {
             Button("Cancel", role: .cancel) {
                 isOn = true
             }
-        } message: {
-            Text(
-                changedPaths.isEmpty
-                    ? "The target changed after patching."
-                    : changedPaths.prefix(5).joined(separator: "\n")
-            )
         }
     }
 
@@ -676,6 +676,7 @@ private struct OnlinePatchDetailView: View {
         errorMessage = nil
         statusMessage = nil
         operationStartedAt = Date()
+        operationKind = .inject
 
         Task {
             do {
@@ -686,6 +687,7 @@ private struct OnlinePatchDetailView: View {
                 await MainActor.run {
                     isBusy = false
                     operationStartedAt = nil
+                    operationKind = nil
                     isOn = true
                     statusMessage = "Patch applied successfully."
                 }
@@ -694,6 +696,7 @@ private struct OnlinePatchDetailView: View {
                 await MainActor.run {
                     isBusy = false
                     operationStartedAt = nil
+                    operationKind = nil
                     isOn = false
                     errorMessage = error.localizedDescription
                 }
@@ -712,6 +715,7 @@ private struct OnlinePatchDetailView: View {
         errorMessage = nil
         statusMessage = nil
         operationStartedAt = Date()
+        operationKind = .restore
 
         Task {
             do {
@@ -724,6 +728,7 @@ private struct OnlinePatchDetailView: View {
                         changedPaths = inspection.changedTargets.map(\.displayPath)
                         isBusy = false
                         operationStartedAt = nil
+                        operationKind = nil
                         showRestoreAnyway = true
                     }
                     return
@@ -739,6 +744,7 @@ private struct OnlinePatchDetailView: View {
                 await MainActor.run {
                     isBusy = false
                     operationStartedAt = nil
+                    operationKind = nil
                     isOn = false
                     statusMessage = "Patch restored successfully."
                 }
@@ -747,6 +753,7 @@ private struct OnlinePatchDetailView: View {
                 await MainActor.run {
                     isBusy = false
                     operationStartedAt = nil
+                    operationKind = nil
                     isOn = true
                     errorMessage = error.localizedDescription
                 }
