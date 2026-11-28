@@ -57,7 +57,7 @@ struct ContentView: View {
                 major: AppInfo.versionTuple.major,
                 minor: AppInfo.versionTuple.minor,
                 patch: AppInfo.versionTuple.patch,
-                build: AppInfo.build
+                build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
             )
             if startupVersionSupported {
                 await verifySavedLicenseOnLaunch()
