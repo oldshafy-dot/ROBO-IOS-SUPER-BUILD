@@ -1081,9 +1081,6 @@ private struct KeyActivationView: View {
     @State private var errorMessage: String?
     @State private var pendingUpdateURL: URL?
     @State private var isOpeningUpdate = false
-    @State private var showNotice = false
-    @State private var noticeMessage = ""
-    @State private var noticeURL: URL?
     @AppStorage("robo.licenseKey") private var licenseKey = ""
     @AppStorage("robo.maskedKey") private var maskedKey = ""
     @AppStorage("robo.expiresAt") private var expiresAtString = ""
@@ -1181,15 +1178,6 @@ private struct KeyActivationView: View {
                 }
                 .padding(.horizontal, 16)
             }
-        }
-        .task { await loadNotice() }
-        .alert("ROBO iOS", isPresented: $showNotice) {
-            if let noticeURL {
-                Button("Join Telegram") { UIApplication.shared.open(noticeURL) }
-            }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(noticeMessage)
         }
     }
 
