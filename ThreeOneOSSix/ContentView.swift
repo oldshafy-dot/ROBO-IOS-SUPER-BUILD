@@ -752,6 +752,7 @@ private struct OnlinePatchDetailView: View {
     @State private var operationKind: OperationKind?
     @State private var showRestoreAnyway = false
     @State private var changedPaths: [String] = []
+    @State private var anotherAppliedProjectName: String?
 
     private enum OperationKind {
         case inject
@@ -785,61 +786,55 @@ private struct OnlinePatchDetailView: View {
                             if isOn {
                                 restore()
                             } else {
-                                apply()
-                            }
-                        } label: {
-                            Text(isOn ? "RESTORE" : "INJECT")
-                                .font(.system(size: 22, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 17)
-                                .background(
-                                    isOn ? Color.red : Color.green,
-                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                )
-                        }
-                        .disabled(isBusy)
-
-                        if project.rules.isEmpty {
-                            Text("Injector is ready.")
-                                .font(.footnote)
-                                .foregroundStyle(.white)
-                        }
-                    } else {
                         TransparentBanner {
                             VStack(spacing: 12) {
-                                Image(systemName: "arrow.down.circle")
+                                Image(systemName: anotherAppliedProjectName == nil ? "arrow.down.circle" : "arrow.uturn.left.circle")
                                     .font(.system(size: 30, weight: .semibold))
                                     .foregroundStyle(RoboTheme.red)
 
-                                Text("Injector not downloaded")
-                                    .font(.headline)
+                                if let anotherAppliedProjectName {
+                                    Text("Restore current patch first")
+                                        .font(.headline)
 
-                                Text("Download this injector before injecting it.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white)
-                                    .multilineTextAlignment(.center)
+                                    Text("\(anotherAppliedProjectName) is currently marked as applied. Restore it before injecting a different patch.")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.white)
+                                        .multilineTextAlignment(.center)
 
-                                Button {
-                                    downloadAndInstall()
-                                } label: {
-                                    Group {
-                                        if isDownloading {
-                                            ProgressView().tint(.white)
-                                        } else {
-                                            Text("DOWNLOAD")
+                                    Text("The existing applied state is not removed automatically.")
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(0.7))
+                                        .multilineTextAlignment(.center)
+                                } else {
+                                    Text("Ready to inject")
+                                        .font(.headline)
+
+                                    Text("Fetch the latest online package and import it for this patch.")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.white)
+                                        .multilineTextAlignment(.center)
+
+                                    Button {
+                                        downloadAndInstall()
+                                    } label: {
+                                        Group {
+                                            if isDownloading {
+                                                ProgressView().tint(.white)
+                                            } else {
+                                                Text("INJECT")
+                                            }
                                         }
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 14)
+                                        .background(
+                                            RoboTheme.red,
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        )
                                     }
-                                    .font(.headline.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 14)
-                                    .background(
-                                        RoboTheme.red,
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    )
+                                    .disabled(isDownloading)
                                 }
-                                .disabled(isDownloading)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(18)
@@ -907,17 +902,37 @@ private struct OnlinePatchDetailView: View {
 
     private func reloadInstalledProject() {
         patchStore.reload()
+
         project = patchStore.items.first(where: {
             $0.origin?.packageIdentifier == package.id
         })?.project
 
         if let project {
             isOn = DevicePatchService.latestReceipt(projectID: project.id) != nil
+        } else {
+            isOn = false
         }
+
+        anotherAppliedProjectName = patchStore.items
+            .filter { $0.origin?.packageIdentifier != package.id }
+            .compactMap { item -> String? in
+                guard let itemProject = item.project,
+                      DevicePatchService.latestReceipt(projectID: itemProject.id) != nil else {
+                    return nil
+                }
+                return itemProject.name
+            }
+            .first
     }
 
     private func downloadAndInstall() {
         guard !isDownloading else { return }
+
+        reloadInstalledProject()
+        guard anotherAppliedProjectName == nil else {
+            errorMessage = "Restore the currently applied patch before injecting another patch."
+            return
+        }
 
         isDownloading = true
         errorMessage = nil
