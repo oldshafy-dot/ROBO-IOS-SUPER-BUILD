@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 import CryptoKit
 
 struct ContentView: View {
@@ -7,7 +8,9 @@ struct ContentView: View {
     @AppStorage("robo.licenseKey") private var licenseKey = ""
     @AppStorage("robo.maskedKey") private var maskedKey = ""
     @AppStorage("robo.expiresAt") private var expiresAtString = ""
+    @AppStorage("robo.theme") private var themeKey = "red"
     @State private var selectedTab = 0
+    @StateObject private var bannerPlayer = RoboBannerPlayer()
     @State private var isVerifyingLicense = true
 
     var body: some View {
@@ -24,6 +27,8 @@ struct ContentView: View {
         }
         .tint(RoboTheme.red)
         .preferredColorScheme(.light)
+        .id(themeKey)
+        .environmentObject(bannerPlayer)
         .task {
             await verifySavedLicenseOnLaunch()
         }
@@ -200,7 +205,7 @@ private struct RoboBackground: View {
         GeometryReader { proxy in
             ZStack {
                 LinearGradient(
-                    colors: [RoboTheme.redBackgroundTop, RoboTheme.redBackgroundBottom],
+                    colors: [RoboTheme.backgroundTop, RoboTheme.backgroundBottom],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -221,10 +226,169 @@ private struct RoboBackground: View {
 }
 
 private enum RoboTheme {
-    static let red = Color(red: 0.92, green: 0.03, blue: 0.08)
+    enum Theme: String, CaseIterable, Identifiable {
+        case red, blue, gold, orange, green
+
+        var id: String { rawValue }
+
+        var title: String {
+            rawValue.capitalized
+        }
+
+        var bannerResourceName: String {
+            "banner-\(rawValue)"
+        }
+    }
+
+    static var selected: Theme {
+        Theme(rawValue: UserDefaults.standard.string(forKey: "robo.theme") ?? "red") ?? .red
+    }
+
+    static var red: Color {
+        color(for: selected)
+    }
+
     static let green = Color.green
-    static let redBackgroundTop = Color(red: 1.00, green: 0.18, blue: 0.20)
-    static let redBackgroundBottom = Color(red: 0.70, green: 0.00, blue: 0.04)
+
+    static func color(for theme: Theme) -> Color {
+        switch theme {
+        case .red:
+            return Color(red: 0.92, green: 0.03, blue: 0.08)
+        case .blue:
+            return Color(red: 0.08, green: 0.35, blue: 0.95)
+        case .gold:
+            return Color(red: 0.95, green: 0.68, blue: 0.12)
+        case .orange:
+            return Color(red: 0.98, green: 0.34, blue: 0.04)
+        case .green:
+            return Color(red: 0.08, green: 0.70, blue: 0.28)
+        }
+    }
+
+    static var backgroundTop: Color {
+        switch selected {
+        case .red: return Color(red: 1.00, green: 0.18, blue: 0.20)
+        case .blue: return Color(red: 0.12, green: 0.42, blue: 1.00)
+        case .gold: return Color(red: 1.00, green: 0.78, blue: 0.20)
+        case .orange: return Color(red: 1.00, green: 0.42, blue: 0.08)
+        case .green: return Color(red: 0.10, green: 0.78, blue: 0.34)
+        }
+    }
+
+    static var backgroundBottom: Color {
+        switch selected {
+        case .red: return Color(red: 0.70, green: 0.00, blue: 0.04)
+        case .blue: return Color(red: 0.01, green: 0.12, blue: 0.58)
+        case .gold: return Color(red: 0.72, green: 0.38, blue: 0.02)
+        case .orange: return Color(red: 0.76, green: 0.10, blue: 0.01)
+        case .green: return Color(red: 0.01, green: 0.38, blue: 0.12)
+        }
+    }
+}
+
+@MainActor
+private final class RoboBannerPlayer: ObservableObject {
+    let player = AVPlayer()
+    private var currentTheme: RoboTheme.Theme?
+    private var endObserver: NSObjectProtocol?
+
+    init() {
+        configureAudio()
+        syncTheme()
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self,
+                  notification.object as? AVPlayerItem === self.player.currentItem else { return }
+            self.player.seek(to: .zero)
+            self.player.play()
+        }
+    }
+
+    deinit {
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+    }
+
+    func syncTheme() {
+        let theme = RoboTheme.selected
+        guard theme != currentTheme else {
+            if player.timeControlStatus != .playing {
+                player.play()
+            }
+            return
+        }
+
+        currentTheme = theme
+        guard let url = Bundle.main.url(
+            forResource: theme.bannerResourceName,
+            withExtension: "mov"
+        ) else {
+            player.replaceCurrentItem(with: nil)
+            return
+        }
+
+        let item = AVPlayerItem(url: url)
+        player.replaceCurrentItem(with: item)
+        player.actionAtItemEnd = .none
+        player.play()
+    }
+
+    private func configureAudio() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            // Video remains usable even if the audio session cannot be configured.
+        }
+    }
+}
+
+private struct BannerVideoView: View {
+    @EnvironmentObject private var bannerPlayer: RoboBannerPlayer
+
+    var body: some View {
+        PlayerLayerView(player: bannerPlayer.player)
+            .clipped()
+            .onAppear {
+                bannerPlayer.syncTheme()
+                bannerPlayer.player.play()
+            }
+    }
+}
+
+private struct PlayerLayerView: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> PlayerLayerContainer {
+        let view = PlayerLayerContainer()
+        view.player = player
+        return view
+    }
+
+    func updateUIView(_ uiView: PlayerLayerContainer, context: Context) {
+        uiView.player = player
+    }
+}
+
+private final class PlayerLayerContainer: UIView {
+    override static var layerClass: AnyClass { AVPlayerLayer.self }
+
+    private var playerLayer: AVPlayerLayer {
+        layer as! AVPlayerLayer
+    }
+
+    var player: AVPlayer? {
+        get { playerLayer.player }
+        set {
+            playerLayer.player = newValue
+            playerLayer.videoGravity = .resizeAspectFill
+        }
+    }
 }
 
 private struct StarField: View {
@@ -293,10 +457,12 @@ private struct FunctionsView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
                         TransparentBanner {
-                            Color.clear.frame(height: 190)
+                            BannerVideoView()
+                                .frame(height: 190)
+                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         }
                         .frame(height: 190)
-                        .accessibilityLabel("Banner video area")
+                        .accessibilityLabel("Theme banner video")
 
                         Text("SELECT APP")
                             .font(.caption.weight(.bold))
@@ -363,7 +529,7 @@ private struct OnlineAppSelectionCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(.primary.opacity(0.07), lineWidth: 0.6)
+                    .stroke(Color.black.opacity(0.82), lineWidth: 0.8)
             )
         }
         .buttonStyle(.plain)
@@ -443,7 +609,7 @@ private struct OnlineAppDetailView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                        .stroke(.primary.opacity(0.07), lineWidth: 0.6)
+                                        .stroke(Color.black.opacity(0.82), lineWidth: 0.8)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -521,7 +687,7 @@ private struct OnlinePatchDetailView: View {
                         } label: {
                             Text(isOn ? "RESTORE" : "INJECT")
                                 .font(.system(size: 22, weight: .heavy, design: .rounded))
-                                .foregroundStyle(isOn ? Color.red : RoboTheme.green)
+                                .foregroundStyle(isOn ? RoboTheme.red : RoboTheme.green)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 17)
                                 .background(.clear)
@@ -824,6 +990,7 @@ private struct AccountView: View {
                         statusBanner
                         brandBanner
                         licenseBanner
+                        themeBanner
                         Button(role: .destructive, action: onSignOut) {
                             Text("Sign Out")
                                 .font(.headline.weight(.semibold))
@@ -910,6 +1077,49 @@ private struct AccountView: View {
                 .frame(maxWidth: .infinity)
                 .padding(20)
             }
+        }
+    }
+
+    private var themeBanner: some View {
+        TransparentBanner {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("THEME COLOR")
+                        .font(.caption.weight(.bold))
+                        .tracking(1.2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(RoboTheme.selected.title)
+                        .font(.subheadline.weight(.semibold))
+                }
+
+                HStack(spacing: 12) {
+                    ForEach(RoboTheme.Theme.allCases) { theme in
+                        Button {
+                            UserDefaults.standard.set(theme.rawValue, forKey: "robo.theme")
+                        } label: {
+                            VStack(spacing: 6) {
+                                Circle()
+                                    .fill(RoboTheme.color(for: theme))
+                                    .frame(width: 38, height: 38)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(
+                                                Color.black,
+                                                lineWidth: RoboTheme.selected == theme ? 2.2 : 0.8
+                                            )
+                                    )
+                                Text(theme.title)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(18)
         }
     }
 
