@@ -3,6 +3,26 @@ import UIKit
 import AVFoundation
 import CryptoKit
 
+private enum SuperBuildStartupPolicy {
+    static func isSupported(major: Int, minor: Int, patch: Int, build: String) -> Bool {
+        guard minor >= 0, patch >= 0 else { return false }
+
+        switch major {
+        case 17:
+            return true
+        case 18:
+            return minor < 7 || (minor == 7 && patch <= 1)
+        case 26:
+            return (minor == 6 && patch >= 2) || (minor == 7 && patch <= 2)
+        case 27:
+            if minor <= 2 { return true }
+            return minor == 3 && build == "24C5037i"
+        default:
+            return false
+        }
+    }
+}
+
 struct ContentView: View {
     @AppStorage("robo.activated") private var activated = false
     @AppStorage("robo.licenseKey") private var licenseKey = ""
@@ -12,10 +32,13 @@ struct ContentView: View {
     @State private var selectedTab = 0
     @StateObject private var bannerPlayer = RoboBannerPlayer()
     @State private var isVerifyingLicense = true
+    @State private var startupVersionSupported = true
 
     var body: some View {
         Group {
-            if isVerifyingLicense {
+            if !startupVersionSupported {
+                UnsupportedStartupVersionView()
+            } else if isVerifyingLicense {
                 LicenseVerificationGateView()
             } else if !activated {
                 KeyActivationView {
@@ -30,7 +53,17 @@ struct ContentView: View {
         .id(themeKey)
         .environmentObject(bannerPlayer)
         .task {
-            await verifySavedLicenseOnLaunch()
+            startupVersionSupported = SuperBuildStartupPolicy.isSupported(
+                major: AppInfo.versionTuple.major,
+                minor: AppInfo.versionTuple.minor,
+                patch: AppInfo.versionTuple.patch,
+                build: AppInfo.build
+            )
+            if startupVersionSupported {
+                await verifySavedLicenseOnLaunch()
+            } else {
+                bannerPlayer.stop()
+            }
         }
     }
 
@@ -131,6 +164,50 @@ struct ContentView: View {
             expiresAtString = ""
             isVerifyingLicense = false
         }
+    }
+}
+
+private struct UnsupportedStartupVersionView: View {
+    var body: some View {
+        ZStack {
+            RoboBackground().ignoresSafeArea()
+            StarField().ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                Image(systemName: "xmark.octagon.fill")
+                    .font(.system(size: 56, weight: .semibold))
+                    .foregroundStyle(RoboTheme.red)
+
+                Text("Unsupported iOS version")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                Text("Entry is not available for this iOS version.")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+
+                Text("Please use another supported iOS version, or use the main Robo iOS build.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.78))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+
+                Text("This is the Super Build for supported Super iOS versions.")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(RoboTheme.red)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+
+                Text("Supported: iOS 17.x • 18.0–18.7.1 • 26.6.2–26.7.2 • 27.0–27.2 • 27.3 Beta 1")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.white.opacity(0.62))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+            }
+            .padding(28)
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
