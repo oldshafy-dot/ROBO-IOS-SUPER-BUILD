@@ -427,20 +427,12 @@ enum PatchTransaction {
                 try writeJournal(journal, to: receipt.journalURL)
             }
 
-            // An explicit "Restore Anyway" confirmation means the user has
-            // accepted changed targets. Skip the expensive extra recovery
-            // snapshot in that path; the journal remains .applied until all
-            // restore writes finish, so a failed restore can be retried.
-            if allowChangedTargets {
-                try restoreOperation()
-            } else {
-                try withCurrentStateRecovery(
-                    resolved,
-                    transactionDirectory: transactionDirectory,
-                    fileManager: fileManager,
-                    operation: restoreOperation
-                )
-            }
+            // The restore path has already validated the target state above.
+            // Avoid making another full copy of every target before restoring;
+            // that duplicate I/O is the main source of restore latency. The
+            // journal remains .applied until every restore write completes, so
+            // an interrupted restore can simply be retried.
+            try restoreOperation()
 
             removeEmptyCreatedDirectories(createdDirectoryURLs, fileManager: fileManager)
         } catch let error as PatchPackageError {
