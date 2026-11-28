@@ -164,7 +164,7 @@ private struct StartupUpdateGateView: View {
 
                     if update?.url != nil {
                         Button(action: onDownload) {
-                            Text("Download & Install")
+                            Text("DOWNLOAD")
                                 .font(.headline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
@@ -279,13 +279,13 @@ private struct FunctionsView: View {
 
                         OnlineAppSelectionCard(
                             title: "Free Fire",
-                            subtitle: "Online patches",
+                            subtitle: "Online injectors",
                             category: "free_fire_india"
                         )
 
                         OnlineAppSelectionCard(
                             title: "Free Fire Max",
-                            subtitle: "Online patches",
+                            subtitle: "Online injectors",
                             category: "pubg_mobile"
                         )
                     }
@@ -367,7 +367,7 @@ private struct OnlineAppDetailView: View {
                         .font(.title2.weight(.bold))
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Text("ONLINE PATCHES")
+                    Text("ONLINE INJECTORS")
                         .font(.caption.weight(.bold))
                         .tracking(1.2)
                         .foregroundStyle(.secondary)
@@ -380,9 +380,9 @@ private struct OnlineAppDetailView: View {
                     } else if packages.isEmpty {
                         TransparentBanner {
                             VStack(spacing: 7) {
-                                Text("No patches available")
+                                Text("No injectors available")
                                     .font(.headline)
-                                Text(errorMessage ?? "No available patches were returned by the server.")
+                                Text(errorMessage ?? "No available injectors were returned by the server.")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
@@ -471,7 +471,7 @@ private struct OnlinePatchDetailView: View {
                     .frame(height: 150)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("ONLINE PATCHES")
+                        Text("ONLINE INJECTORS")
                             .font(.caption.weight(.bold))
                             .tracking(1.3)
                             .foregroundStyle(.secondary)
@@ -498,12 +498,12 @@ private struct OnlinePatchDetailView: View {
 
                     if let project {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("PATCH CONTROLS")
+                            Text("INJECTOR")
                                 .font(.caption.weight(.bold))
                                 .tracking(1.2)
                                 .foregroundStyle(.secondary)
 
-                            Text("Patches automatically restore when switched OFF.")
+                            Text("Use the injector switch to inject or restore.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -548,10 +548,10 @@ private struct OnlinePatchDetailView: View {
                                     .font(.system(size: 30, weight: .semibold))
                                     .foregroundStyle(RoboTheme.red)
 
-                                Text("Patch package not installed")
+                                Text("Injector not downloaded")
                                     .font(.headline)
 
-                                Text("Download the package from the current online manifest first.")
+                                Text("Download this injector before injecting it.")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
@@ -563,7 +563,7 @@ private struct OnlinePatchDetailView: View {
                                         if isDownloading {
                                             ProgressView().tint(.white)
                                         } else {
-                                            Text("Download & Install")
+                                            Text("DOWNLOAD")
                                         }
                                     }
                                     .font(.headline.weight(.semibold))
@@ -585,7 +585,7 @@ private struct OnlinePatchDetailView: View {
                     if isBusy {
                         TransparentBanner {
                             VStack(spacing: 8) {
-                                Text(isOn ? "APPLYING PATCH" : "RESTORING PATCH")
+                                Text(isOn ? "INJECTING" : "RESTORING")
                                     .font(.caption.weight(.bold))
                                     .tracking(1.1)
                                 TimelineView(.periodic(from: .now, by: 0.1)) { context in
