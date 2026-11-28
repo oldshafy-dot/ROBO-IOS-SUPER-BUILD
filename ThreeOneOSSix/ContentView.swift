@@ -923,7 +923,8 @@ private struct OnlinePatchDetailView: View {
         errorMessage = nil
         Task {
             do {
-                let data = try await RoboAPI.downloadPackage(id: package.id, category: package.category)
+                let downloadedPatch = try await RoboAPI.downloadPackage(id: package.id, category: package.category)
+                let data = downloadedPatch.data
                 let origin = PatchPackageOrigin(
                     repositoryName: "ROBO Online",
                     repositoryURL: RoboAPI.baseURL.appendingPathComponent("v1/content/latest"),
@@ -1860,7 +1861,12 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
         return nil
     }
 
-    static func downloadPackage(id: String, category: String) async throws -> Data {
+    struct DownloadedPatch {
+        let data: Data
+        let localURL: URL
+    }
+
+    static func downloadPackage(id: String, category: String) async throws -> DownloadedPatch {
         let options = try await fetchPatchManifest(category: category)
 
         guard let option = options.first(where: { $0.id == id }) else {
@@ -1887,7 +1893,21 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
             throw RoboAPIError.server("The patch file returned by the server is empty.")
         }
 
-        return patchData
+        let cacheDirectory = try FileManager.default.url(
+            for: .cachesDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let localURL = cacheDirectory.appendingPathComponent("active_patch.3106")
+
+        if FileManager.default.fileExists(atPath: localURL.path) {
+            try FileManager.default.removeItem(at: localURL)
+        }
+
+        try patchData.write(to: localURL, options: .atomic)
+
+        return DownloadedPatch(data: patchData, localURL: localURL)
     }
 
     static func downloadUpdate(from url: URL) async throws -> Data {
