@@ -1340,12 +1340,6 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashex
         }
     }
 
-    static func notice() async throws -> Notice {
-        var request = makeRequest(path: "v1/robo/notice")
-        request.httpMethod = "GET"
-        return try await send(request)
-    }
-
     static func latestContent() async throws -> Data {
         var request = makeRequest(path: "v1/content/latest")
         request.httpMethod = "GET"
@@ -1778,7 +1772,6 @@ private struct RoboOnlinePackage: Identifiable, Hashable {
 @MainActor
 private final class RoboOnlineContentStore: ObservableObject {
     @Published private(set) var packages: [RoboOnlinePackage] = []
-    @Published private(set) var notice: RoboAPI.Notice?
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
 
