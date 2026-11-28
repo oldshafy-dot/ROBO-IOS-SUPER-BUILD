@@ -15,7 +15,8 @@ private enum SuperBuildStartupPolicy {
         case 26:
             return (minor == 6 && patch >= 2) || (minor == 7 && patch <= 2)
         case 27:
-            if minor <= 2 { return true }
+            if minor < 2 { return true }
+            if minor == 2 { return patch <= 1 }
             return minor == 3 && build == "24C5037i"
         default:
             return false
