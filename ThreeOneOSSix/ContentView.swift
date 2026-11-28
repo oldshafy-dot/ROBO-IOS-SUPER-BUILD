@@ -209,7 +209,7 @@ private struct StartupUpdateGateView: View {
 
 // MARK: - Theme
 
-private struct RoboBackground: View {
+struct RoboBackground: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
@@ -234,7 +234,7 @@ private struct RoboBackground: View {
     }
 }
 
-private enum RoboTheme {
+enum RoboTheme {
     enum Theme: String, CaseIterable, Identifiable {
         case red, blue, gold, orange, green
 
