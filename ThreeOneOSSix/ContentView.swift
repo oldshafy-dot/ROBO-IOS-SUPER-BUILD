@@ -43,6 +43,7 @@ struct ContentView: View {
             AccountView(
                 maskedKey: maskedKey,
                 expiresAtString: expiresAtString,
+                onThemeChanged: restartAfterThemeChange,
                 onSignOut: {
                     activated = false
                     licenseKey = ""
@@ -58,6 +59,14 @@ struct ContentView: View {
             LogsBackgroundView()
                 .tabItem { Label("Logs", systemImage: "text.alignleft") }
                 .tag(2)
+        }
+    }
+
+    private func restartAfterThemeChange() {
+        selectedTab = 0
+        isVerifyingLicense = true
+        Task { @MainActor in
+            await verifySavedLicenseOnLaunch()
         }
     }
 
@@ -977,6 +986,7 @@ private struct AppIconView: View {
 private struct AccountView: View {
     let maskedKey: String
     let expiresAtString: String
+    let onThemeChanged: () -> Void
     let onSignOut: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -1097,6 +1107,7 @@ private struct AccountView: View {
                     ForEach(RoboTheme.Theme.allCases) { theme in
                         Button {
                             UserDefaults.standard.set(theme.rawValue, forKey: "robo.theme")
+                            onThemeChanged()
                         } label: {
                             VStack(spacing: 6) {
                                 Circle()
