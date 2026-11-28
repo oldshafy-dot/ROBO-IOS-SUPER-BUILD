@@ -570,6 +570,35 @@ private struct OnlinePatchDetailView: View {
                         }
                     }
 
+                    if isBusy {
+                        TransparentBanner {
+                            VStack(spacing: 8) {
+                                Text(isOn ? "APPLYING PATCH" : "RESTORING PATCH")
+                                    .font(.caption.weight(.bold))
+                                    .tracking(1.1)
+                                TimelineView(.periodic(from: .now, by: 0.1)) { context in
+                                    let elapsed = max(0, context.date.timeIntervalSince(operationStartedAt ?? context.date))
+                                    let seconds = min(8.0, elapsed)
+                                    VStack(spacing: 6) {
+                                        ProgressView(value: min(seconds / 8.0, 1.0))
+                                            .tint(RoboTheme.red)
+                                        Text(String(format: "%.1f / 8.0 seconds", seconds))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .padding(14)
+                        }
+                    }
+
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.green)
+                            .multilineTextAlignment(.center)
+                    }
+
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.footnote)
@@ -674,14 +703,26 @@ private struct OnlinePatchDetailView: View {
 
         isBusy = true
         errorMessage = nil
+        statusMessage = nil
+        operationStartedAt = Date()
+
         Task {
             do {
-                _ = try DevicePatchService.apply(project: project)
-                await MainActor.run { isBusy = false }
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try DevicePatchService.apply(project: project)
+                }.value
+
+                await MainActor.run {
+                    isBusy = false
+                    operationStartedAt = nil
+                    isOn = true
+                    statusMessage = "Patch applied successfully."
+                }
                 log("patch: applied \(project.name)")
             } catch {
                 await MainActor.run {
                     isBusy = false
+                    operationStartedAt = nil
                     isOn = false
                     errorMessage = error.localizedDescription
                 }
@@ -698,35 +739,43 @@ private struct OnlinePatchDetailView: View {
 
         isBusy = true
         errorMessage = nil
+        statusMessage = nil
+        operationStartedAt = Date()
 
         Task {
             do {
+                let inspection = try await Task.detached(priority: .userInitiated) {
+                    try DevicePatchService.inspectRestore(receipt: receipt)
+                }.value
 
-                if !allowChangedTargets {
-                    let inspection = try DevicePatchService.inspectRestore(receipt: receipt)
-                    if !inspection.changedTargets.isEmpty {
-                        await MainActor.run {
-                            changedPaths = inspection.changedTargets.map(\.displayPath)
-                            isBusy = false
-                            showRestoreAnyway = true
-                        }
-                        return
+                if !allowChangedTargets && !inspection.changedTargets.isEmpty {
+                    await MainActor.run {
+                        changedPaths = inspection.changedTargets.map(\.displayPath)
+                        isBusy = false
+                        operationStartedAt = nil
+                        showRestoreAnyway = true
                     }
+                    return
                 }
 
-                try DevicePatchService.restore(
-                    receipt: receipt,
-                    allowChangedTargets: allowChangedTargets
-                )
+                try await Task.detached(priority: .userInitiated) {
+                    try DevicePatchService.restore(
+                        receipt: receipt,
+                        allowChangedTargets: allowChangedTargets
+                    )
+                }.value
 
                 await MainActor.run {
                     isBusy = false
+                    operationStartedAt = nil
                     isOn = false
+                    statusMessage = "Patch restored successfully."
                 }
                 log("patch: restored \(project.name)")
             } catch {
                 await MainActor.run {
                     isBusy = false
+                    operationStartedAt = nil
                     isOn = true
                     errorMessage = error.localizedDescription
                 }
