@@ -1,30 +1,3 @@
-private struct RoboBottomBarButton: View {
-    let title: String
-    let systemImage: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(isSelected ? RoboTheme.red.opacity(0.95) : Color.white.opacity(0.06))
-            )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 import SwiftUI
 import UIKit
 import AVFoundation
@@ -127,7 +100,6 @@ struct ContentView: View {
         }
     }
 
-    private func restartAfterThemeChange() {
     private func restartAfterThemeChange() {
         selectedTab = 0
         isVerifyingLicense = true
@@ -2150,5 +2122,31 @@ private enum RoboAPIError: LocalizedError {
         case .server(let message):
             return message
         }
+    }
+}
+
+private struct RoboBottomBarButton: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(isSelected ? RoboTheme.red.opacity(0.95) : Color.white.opacity(0.06))
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
