@@ -453,6 +453,8 @@ private struct OnlinePatchDetailView: View {
     @State private var isOn = false
     @State private var isBusy = false
     @State private var errorMessage: String?
+    @State private var statusMessage: String?
+    @State private var operationStartedAt: Date?
     @State private var showRestoreAnyway = false
     @State private var changedPaths: [String] = []
 
