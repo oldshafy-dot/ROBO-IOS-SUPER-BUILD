@@ -961,6 +961,13 @@ private struct OnlinePatchDetailView: View {
             do {
                 let downloadedPatch = try await RoboAPI.downloadPackage(id: package.id, category: package.category)
                 let data = downloadedPatch.data
+
+                // A new online import replaces the stored library after all active patches
+                // have already been restored by the guard above.
+                guard patchStore.deleteAllStoredPackages() else {
+                    throw RoboAPIError.server("Restore the currently applied patch before importing a new patch.")
+                }
+
                 let origin = PatchPackageOrigin(
                     repositoryName: "ROBO Online",
                     repositoryURL: RoboAPI.baseURL.appendingPathComponent("v1/content/latest"),
