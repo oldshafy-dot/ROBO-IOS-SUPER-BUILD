@@ -866,7 +866,7 @@ private struct AccountView: View {
     private var licenseBanner: some View {
         TransparentBanner {
             VStack(spacing: 9) {
-                Text("LICENSE LIFETIME")
+                Text("LICENSE")
                     .font(.caption.weight(.bold))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
@@ -891,13 +891,22 @@ private struct AccountView: View {
         }
     }
 
+    private var expiryDate: Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: expiresAtString) {
+            return date
+        }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: expiresAtString)
+    }
+
     private var formattedExpiry: String {
-        guard let date = ISO8601DateFormatter().date(from: expiresAtString) else {
-            return "Unknown"
+        guard let date = expiryDate else {
+            return "Unavailable"
         }
         let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .medium
+        formatter.dateFormat = "dd MMM yyyy, hh:mm a"
         return formatter.string(from: date)
     }
 
@@ -911,7 +920,7 @@ private struct AccountView: View {
     }
 
     private func updateTimer() {
-        guard let date = ISO8601DateFormatter().date(from: expiresAtString) else {
+        guard let date = expiryDate else {
             remaining = 0
             return
         }
