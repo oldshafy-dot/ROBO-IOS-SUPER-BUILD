@@ -479,41 +479,30 @@ private struct OnlinePatchDetailView: View {
                     .frame(maxWidth: .infinity)
 
                     if let project {
-                        TransparentBanner {
-                            HStack(spacing: 12) {
-                                Text("INJECTED")
-                                    .font(.headline.weight(.semibold))
-
-                                Spacer()
-
-                                Toggle("", isOn: Binding(
-                                    get: { isOn },
-                                    set: { newValue in
-                                        isOn = newValue
-                                        if newValue {
-                                            apply()
-                                        } else {
-                                            restore()
-                                        }
-                                    }
-                                ))
-                                .labelsHidden()
-                                .tint(RoboTheme.red)
-                                .disabled(isBusy)
+                        Button {
+                            if isOn {
+                                restore()
+                            } else {
+                                isOn = true
+                                apply()
                             }
-                            .padding(16)
+                        } label: {
+                            Text(isOn ? "RESTORE" : "INJECT")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 17)
+                                .background(
+                                    isOn ? Color.secondary : RoboTheme.red,
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                )
                         }
-                    } else {
-                                                restore()
-                                            }
-                                        }
-                                    ))
-                                    .labelsHidden()
-                                    .tint(RoboTheme.red)
-                                    .disabled(isBusy)
-                                }
-                                .padding(16)
-                            }
+                        .disabled(isBusy)
+
+                        if project.rules.isEmpty {
+                            Text("Injector is ready.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
                     } else {
                         TransparentBanner {
@@ -558,20 +547,20 @@ private struct OnlinePatchDetailView: View {
 
                     if isBusy {
                         TransparentBanner {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 10) {
                                 Text(isOn ? "INJECTING" : "RESTORING")
                                     .font(.caption.weight(.bold))
                                     .tracking(1.1)
+
+                                ProgressView()
+                                    .tint(RoboTheme.red)
+                                    .frame(maxWidth: .infinity)
+
                                 TimelineView(.periodic(from: .now, by: 0.1)) { context in
                                     let elapsed = max(0, context.date.timeIntervalSince(operationStartedAt ?? context.date))
-                                    let seconds = min(8.0, elapsed)
-                                    VStack(spacing: 6) {
-                                        ProgressView(value: min(seconds / 8.0, 1.0))
-                                            .tint(RoboTheme.red)
-                                        Text(String(format: "%.1f / 8.0 seconds", seconds))
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                    }
+                                    Text(String(format: "%.1f seconds", elapsed))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                             .padding(14)
