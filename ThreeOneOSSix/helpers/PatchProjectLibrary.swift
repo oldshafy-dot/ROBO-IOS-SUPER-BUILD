@@ -209,6 +209,10 @@ enum PatchProjectLibrary {
         origin: PatchPackageOrigin? = nil,
         fileManager: FileManager = .default
     ) throws {
+        let authorCopy = isAuthorCopy(
+            packageID: summary.packageID,
+            fileManager: fileManager
+        )
         let previousData = try existingURL.map { try readPackage(at: $0) }
         let originURL = try originFileURL(
             packageID: summary.packageID,
