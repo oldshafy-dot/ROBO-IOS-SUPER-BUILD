@@ -561,7 +561,9 @@ private struct OnlineAppDetailView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     TransparentBanner {
-                        Color.clear.frame(height: 150)
+                        BannerVideoView()
+                            .frame(height: 150)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
                     .frame(height: 150)
 
@@ -674,7 +676,9 @@ private struct OnlinePatchDetailView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     TransparentBanner {
-                        Color.clear.frame(height: 150)
+                        BannerVideoView()
+                            .frame(height: 150)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
                     .frame(height: 150)
 
@@ -997,6 +1001,7 @@ private struct AccountView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
                         statusBanner
+                        aboutAppBanner
                         brandBanner
                         licenseBanner
                         themeBanner
@@ -1036,7 +1041,37 @@ private struct AccountView: View {
             Spacer()
             Text(value)
                 .fontWeight(.semibold)
-                .foregroundStyle(good ? .primary : RoboTheme.red)
+                .foregroundStyle(title == "Supported" && value == "Yes" ? RoboTheme.green : (good ? .primary : RoboTheme.red))
+        }
+    }
+
+    private var aboutAppBanner: some View {
+        TransparentBanner {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("ABOUT APP")
+                    .font(.caption.weight(.bold))
+                    .tracking(1.2)
+                    .foregroundStyle(.white)
+
+                HStack {
+                    Text("App Name")
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text("ROBO iOS")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                }
+
+                HStack {
+                    Text("Version")
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                }
+            }
+            .padding(18)
         }
     }
 
@@ -2166,9 +2201,18 @@ private struct RoboAppIconResourceView: View {
     }
 
     private func loadImage() -> UIImage? {
-        guard let path = Bundle.main.path(forResource: resourceName, ofType: nil) else {
-            return nil
+        let ns = resourceName as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension.isEmpty ? nil : ns.pathExtension
+
+        if let url = Bundle.main.url(forResource: base, withExtension: ext) {
+            return UIImage(contentsOfFile: url.path)
         }
-        return UIImage(contentsOfFile: path)
+
+        if let url = Bundle.main.url(forResource: resourceName, withExtension: nil) {
+            return UIImage(contentsOfFile: url.path)
+        }
+
+        return nil
     }
 }
