@@ -483,7 +483,6 @@ private struct OnlinePatchDetailView: View {
                             if isOn {
                                 restore()
                             } else {
-                                isOn = true
                                 apply()
                             }
                         } label: {
@@ -779,8 +778,6 @@ private struct AccountView: View {
     let expiresAtString: String
     let onSignOut: () -> Void
     @Environment(\.colorScheme) private var colorScheme
-    @State private var remaining: Int = 0
-    @State private var timer: Timer?
 
     var body: some View {
         NavigationStack {
@@ -806,8 +803,6 @@ private struct AccountView: View {
             }
             .navigationTitle("Account")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { updateTimer(); startTimer() }
-            .onDisappear { timer?.invalidate() }
         }
     }
 
@@ -854,29 +849,32 @@ private struct AccountView: View {
 
     private var licenseBanner: some View {
         TransparentBanner {
-            VStack(spacing: 9) {
-                Text("LICENSE")
-                    .font(.caption.weight(.bold))
-                    .tracking(1.2)
-                    .foregroundStyle(.secondary)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let remaining = max(0, Int((expiryDate ?? context.date).timeIntervalSince(context.date)))
+                VStack(spacing: 9) {
+                    Text("LICENSE")
+                        .font(.caption.weight(.bold))
+                        .tracking(1.2)
+                        .foregroundStyle(.secondary)
 
-                Text(formattedRemaining)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .monospacedDigit()
+                    Text(formattedRemaining(remaining))
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .monospacedDigit()
 
-                Text(remaining > 0 ? "ACTIVE" : "EXPIRED")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(remaining > 0 ? .green : RoboTheme.red)
+                    Text(remaining > 0 ? "ACTIVE" : "EXPIRED")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(remaining > 0 ? .green : RoboTheme.red)
 
-                Text("Expires \(formattedExpiry)")
-                    .font(.subheadline.weight(.semibold))
+                    Text("Expires \(formattedExpiry)")
+                        .font(.subheadline.weight(.semibold))
 
-                Text("ROBO iOS")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    Text("ROBO iOS")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(20)
             }
-            .frame(maxWidth: .infinity)
-            .padding(20)
         }
     }
 
@@ -899,28 +897,13 @@ private struct AccountView: View {
         return formatter.string(from: date)
     }
 
-    private var formattedRemaining: String {
+    private func formattedRemaining(_ remaining: Int) -> String {
         guard remaining > 0 else { return "EXPIRED" }
         let days = remaining / 86400
         let hours = (remaining % 86400) / 3600
         let minutes = (remaining % 3600) / 60
         let seconds = remaining % 60
         return String(format: "%dd %02dh %02dm %02ds", days, hours, minutes, seconds)
-    }
-
-    private func updateTimer() {
-        guard let date = expiryDate else {
-            remaining = 0
-            return
-        }
-        remaining = max(0, Int(date.timeIntervalSinceNow))
-    }
-
-    private func startTimer() {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            updateTimer()
-        }
     }
 }
 
