@@ -470,66 +470,40 @@ private struct OnlinePatchDetailView: View {
                     }
                     .frame(height: 150)
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("ONLINE INJECTORS")
-                            .font(.caption.weight(.bold))
-                            .tracking(1.3)
-                            .foregroundStyle(.secondary)
-
-                        Text(package.appName)
-                            .font(.title3.weight(.bold))
-
+                    VStack(spacing: 10) {
                         Text(package.name)
-                            .font(.headline)
-
-                        if !package.description.isEmpty {
-                            Text(package.description)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        if !package.version.isEmpty {
-                            Text("Version \(package.version)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                            .font(.title2.weight(.bold))
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity)
 
                     if let project {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("INJECTOR")
-                                .font(.caption.weight(.bold))
-                                .tracking(1.2)
-                                .foregroundStyle(.secondary)
+                        TransparentBanner {
+                            HStack(spacing: 12) {
+                                Text("INJECTED")
+                                    .font(.headline.weight(.semibold))
 
-                            Text("Use the injector switch to inject or restore.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                                Spacer()
 
-                        ForEach(project.rules) { rule in
-                            TransparentBanner {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(project.name)
-                                            .font(.headline.weight(.semibold))
-                                        Text(rule.relativePath)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                Toggle("", isOn: Binding(
+                                    get: { isOn },
+                                    set: { newValue in
+                                        isOn = newValue
+                                        if newValue {
+                                            apply()
+                                        } else {
+                                            restore()
+                                        }
                                     }
-
-                                    Spacer()
-
-                                    Toggle("", isOn: Binding(
-                                        get: { isOn },
-                                        set: { newValue in
-                                            isOn = newValue
-                                            if newValue {
-                                                apply()
-                                            } else {
+                                ))
+                                .labelsHidden()
+                                .tint(RoboTheme.red)
+                                .disabled(isBusy)
+                            }
+                            .padding(16)
+                        }
+                    } else {
                                                 restore()
                                             }
                                         }
