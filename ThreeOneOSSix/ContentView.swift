@@ -1240,37 +1240,12 @@ private struct KeyActivationView: View {
         }
     }
 
-    private func loadNotice() async {
-        guard let notice = try? await RoboAPI.notice(), notice.enabled else { return }
-        await MainActor.run {
-            noticeMessage = notice.message
-            noticeURL = URL(string: notice.url)
-            showNotice = true
-        }
-    }
 }
 
 // MARK: - API
 
 private enum RoboAPI {    static let baseURL = URL(string: "https://shafaydashexternal.lovable.app")!
     static let productHeaderValue = "ROBO"
-
-    struct Notice: Decodable {
-        let enabled: Bool
-        let message: String
-        let url: String
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
-            message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
-            url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case enabled, message, url
-        }
-    }
 
     struct ActivationStart: Decodable {
         let activationID: String
