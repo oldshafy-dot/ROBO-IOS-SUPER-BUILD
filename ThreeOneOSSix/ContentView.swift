@@ -1,3 +1,30 @@
+private struct RoboBottomBarButton: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(isSelected ? RoboTheme.red.opacity(0.95) : Color.white.opacity(0.06))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 import SwiftUI
 import UIKit
 import AVFoundation
@@ -35,33 +62,72 @@ struct ContentView: View {
     }
 
     private var mainTabs: some View {
-        TabView(selection: $selectedTab) {
-            FunctionsView()
-                .tabItem { Label("Functions", systemImage: "square.grid.2x2.fill") }
-                .tag(0)
+        ZStack(alignment: .bottom) {
+            TabView(selection: $selectedTab) {
+                FunctionsView()
+                    .tag(0)
 
-            AccountView(
-                maskedKey: maskedKey,
-                expiresAtString: expiresAtString,
-                onThemeChanged: restartAfterThemeChange,
-                onSignOut: {
-                    activated = false
-                    licenseKey = ""
-                    maskedKey = ""
-                    expiresAtString = ""
-                    UserDefaults.standard.removeObject(forKey: "robo.accessToken")
-                    UserDefaults.standard.removeObject(forKey: "robo.refreshToken")
+                AccountView(
+                    maskedKey: maskedKey,
+                    expiresAtString: expiresAtString,
+                    onThemeChanged: restartAfterThemeChange,
+                    onSignOut: {
+                        activated = false
+                        licenseKey = ""
+                        maskedKey = ""
+                        expiresAtString = ""
+                        UserDefaults.standard.removeObject(forKey: "robo.accessToken")
+                        UserDefaults.standard.removeObject(forKey: "robo.refreshToken")
+                    }
+                )
+                .tag(1)
+
+                LogsBackgroundView()
+                    .tag(2)
+            }
+            .toolbar(.hidden, for: .tabBar)
+
+            HStack(spacing: 8) {
+                RoboBottomBarButton(
+                    title: "Functions",
+                    systemImage: "square.grid.2x2.fill",
+                    isSelected: selectedTab == 0
+                ) {
+                    selectedTab = 0
                 }
-            )
-            .tabItem { Label("Account", systemImage: "person.crop.circle") }
-            .tag(1)
 
-            LogsBackgroundView()
-                .tabItem { Label("Logs", systemImage: "text.alignleft") }
-                .tag(2)
+                RoboBottomBarButton(
+                    title: "Account",
+                    systemImage: "person.crop.circle",
+                    isSelected: selectedTab == 1
+                ) {
+                    selectedTab = 1
+                }
+
+                RoboBottomBarButton(
+                    title: "Logs",
+                    systemImage: "text.alignleft",
+                    isSelected: selectedTab == 2
+                ) {
+                    selectedTab = 2
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.black.opacity(0.78))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(Color.white.opacity(0.20), lineWidth: 0.8)
+            )
+            .padding(.horizontal, 28)
+            .padding(.bottom, 10)
         }
     }
 
+    private func restartAfterThemeChange() {
     private func restartAfterThemeChange() {
         selectedTab = 0
         isVerifyingLicense = true
