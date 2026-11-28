@@ -26,7 +26,7 @@ struct ContentView: View {
             }
         }
         .tint(RoboTheme.red)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
         .id(themeKey)
         .environmentObject(bannerPlayer)
         .task {
@@ -115,11 +115,11 @@ private struct LicenseVerificationGateView: View {
 
                 Text("Verifying license...")
                     .font(.headline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white)
 
                 Text("Checking your license and device binding before entry.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
             }
             .padding(28)
@@ -151,7 +151,7 @@ private struct StartupUpdateGateView: View {
                 if isChecking {
                     Text("Checking online content...")
                         .font(.headline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
 
                     ProgressView()
                         .tint(RoboTheme.red)
@@ -167,12 +167,12 @@ private struct StartupUpdateGateView: View {
                     if let version = update?.version, !version.isEmpty {
                         Text("Version \\(version)")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white)
                     }
 
                     Text("You must download and install this update before continuing to the app.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12)
 
@@ -213,21 +213,7 @@ struct RoboBackground: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                LinearGradient(
-                    colors: [RoboTheme.backgroundTop, RoboTheme.backgroundBottom],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                Circle()
-                    .fill(Color.white.opacity(0.055))
-                    .frame(width: proxy.size.width * 1.05)
-                    .offset(x: proxy.size.width * 0.34, y: -proxy.size.height * 0.18)
-
-                Circle()
-                    .fill(Color.black.opacity(0.045))
-                    .frame(width: proxy.size.width * 0.95)
-                    .offset(x: -proxy.size.width * 0.40, y: proxy.size.height * 0.43)
+                Color.black
             }
         }
         .allowsHitTesting(false)
@@ -274,25 +260,8 @@ enum RoboTheme {
         }
     }
 
-    static var backgroundTop: Color {
-        switch selected {
-        case .red: return Color(red: 1.00, green: 0.18, blue: 0.20)
-        case .blue: return Color(red: 0.12, green: 0.42, blue: 1.00)
-        case .gold: return Color(red: 1.00, green: 0.78, blue: 0.20)
-        case .orange: return Color(red: 1.00, green: 0.42, blue: 0.08)
-        case .green: return Color(red: 0.10, green: 0.78, blue: 0.34)
-        }
-    }
-
-    static var backgroundBottom: Color {
-        switch selected {
-        case .red: return Color(red: 0.70, green: 0.00, blue: 0.04)
-        case .blue: return Color(red: 0.01, green: 0.12, blue: 0.58)
-        case .gold: return Color(red: 0.72, green: 0.38, blue: 0.02)
-        case .orange: return Color(red: 0.76, green: 0.10, blue: 0.01)
-        case .green: return Color(red: 0.01, green: 0.38, blue: 0.12)
-        }
-    }
+    static let backgroundTop = Color.black
+    static let backgroundBottom = Color.black
 }
 
 @MainActor
@@ -422,7 +391,7 @@ private struct StarField: View {
                         let rect = CGRect(x: point.x, y: point.y, width: radius, height: radius)
                         context.fill(
                             Path(ellipseIn: rect),
-                            with: .color((colorScheme == .dark ? Color.white : Color.black).opacity(0.38))
+                            with: .color(Color.white.opacity(0.72))
                         )
                     }
                 }
@@ -449,7 +418,7 @@ private struct TransparentBanner<Content: View>: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.black.opacity(0.82), lineWidth: 0.8)
+                .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
         )
     }
 }
@@ -476,19 +445,21 @@ private struct FunctionsView: View {
                         Text("SELECT APP")
                             .font(.caption.weight(.bold))
                             .tracking(1.4)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         OnlineAppSelectionCard(
                             title: "Free Fire",
                             subtitle: "Online injectors",
-                            category: "free_fire_india"
+                            category: "free_fire_india",
+                            iconName: "freefire"
                         )
 
                         OnlineAppSelectionCard(
                             title: "Free Fire Max",
                             subtitle: "Online injectors",
-                            category: "pubg_mobile"
+                            category: "pubg_mobile",
+                            iconName: "freefiremax"
                         )
                     }
                     .padding(.horizontal, 16)
@@ -505,6 +476,7 @@ private struct OnlineAppSelectionCard: View {
     let title: String
     let subtitle: String
     let category: String
+    let iconName: String
 
     var body: some View {
         NavigationLink {
@@ -514,31 +486,32 @@ private struct OnlineAppSelectionCard: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.clear)
-                    Image(systemName: "gamecontroller.fill")
-                        .font(.system(size: 23, weight: .semibold))
-                        .foregroundStyle(RoboTheme.red)
+                    Image(iconName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 40, height: 40)
                 }
                 .frame(width: 58, height: 58)
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
                         .font(.headline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(.white)
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
                 }
 
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color.black.opacity(0.82), lineWidth: 0.8)
+                    .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
             )
         }
         .buttonStyle(.plain)
@@ -572,7 +545,7 @@ private struct OnlineAppDetailView: View {
                     Text("ONLINE INJECTORS")
                         .font(.caption.weight(.bold))
                         .tracking(1.2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     if isLoading {
@@ -586,7 +559,7 @@ private struct OnlineAppDetailView: View {
                                     .font(.headline)
                                 Text(errorMessage ?? "No available injectors were returned by the server.")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white)
                                     .multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity)
@@ -601,24 +574,24 @@ private struct OnlineAppDetailView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(package.name)
                                             .font(.headline.weight(.semibold))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(.white)
                                         if !package.description.isEmpty {
                                             Text(package.description)
                                                 .font(.subheadline)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(.white)
                                                 .lineLimit(2)
                                         }
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right")
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.white)
                                 }
                                 .padding(16)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                        .stroke(Color.black.opacity(0.82), lineWidth: 0.8)
+                                        .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -696,13 +669,12 @@ private struct OnlinePatchDetailView: View {
                         } label: {
                             Text(isOn ? "RESTORE" : "INJECT")
                                 .font(.system(size: 22, weight: .heavy, design: .rounded))
-                                .foregroundStyle(isOn ? RoboTheme.red : RoboTheme.green)
+                                .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 17)
-                                .background(.clear)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(Color.black, lineWidth: 1.1)
+                                .background(
+                                    isOn ? Color.red : Color.green,
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 )
                         }
                         .disabled(isBusy)
@@ -710,7 +682,7 @@ private struct OnlinePatchDetailView: View {
                         if project.rules.isEmpty {
                             Text("Injector is ready.")
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.white)
                         }
                     } else {
                         TransparentBanner {
@@ -724,7 +696,7 @@ private struct OnlinePatchDetailView: View {
 
                                 Text("Download this injector before injecting it.")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white)
                                     .multilineTextAlignment(.center)
 
                                 Button {
@@ -768,7 +740,7 @@ private struct OnlinePatchDetailView: View {
                                     let elapsed = max(0, context.date.timeIntervalSince(operationStartedAt ?? context.date))
                                     Text(String(format: "%.1f seconds", elapsed))
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.white)
                                 }
                             }
                             .padding(14)
@@ -1033,7 +1005,7 @@ private struct AccountView: View {
     private func statusRow(title: String, value: String, good: Bool) -> some View {
         HStack {
             Text(title)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white)
             Spacer()
             Text(value)
                 .fontWeight(.semibold)
@@ -1067,7 +1039,7 @@ private struct AccountView: View {
                     Text("LICENSE")
                         .font(.caption.weight(.bold))
                         .tracking(1.2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
 
                     Text(formattedRemaining(remaining))
                         .font(.system(size: 28, weight: .bold, design: .rounded))
@@ -1082,7 +1054,7 @@ private struct AccountView: View {
 
                     Text("ROBO iOS")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(20)
@@ -1097,7 +1069,7 @@ private struct AccountView: View {
                     Text("THEME COLOR")
                         .font(.caption.weight(.bold))
                         .tracking(1.2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
                     Spacer()
                     Text(RoboTheme.selected.title)
                         .font(.subheadline.weight(.semibold))
@@ -1122,7 +1094,7 @@ private struct AccountView: View {
                                     )
                                 Text(theme.title)
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(.white)
                             }
                             .frame(maxWidth: .infinity)
                         }
@@ -1212,7 +1184,7 @@ private struct StartupUpdateView: View {
                                     .font(.headline)
                                 Text("Please wait.")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white)
                             } else if let update {
                                 Text("UPDATE REQUIRED")
                                     .font(.caption.weight(.bold))
@@ -1226,12 +1198,12 @@ private struct StartupUpdateView: View {
                                 if !update.version.isEmpty {
                                     Text("Version \(update.version)")
                                         .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.white)
                                 }
 
                                 Text("Download and install the latest update before entering your license key.")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white)
                                     .multilineTextAlignment(.center)
 
                                 if let url = update.url {
@@ -1261,7 +1233,7 @@ private struct StartupUpdateView: View {
                                         onContinue()
                                     }
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white)
                                 }
                             } else {
                                 Text("No Update Required")
@@ -1351,7 +1323,7 @@ private struct KeyActivationView: View {
                     Text("This is no key? Contact your seller.\nThis is a project of Robo Mods.")
                         .multilineTextAlignment(.center)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white)
 
                     if let errorMessage {
                         Text(errorMessage)
@@ -1380,7 +1352,7 @@ private struct KeyActivationView: View {
                             } else {
                                 Text("The server did not provide an update download link.")
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white)
                                     .multilineTextAlignment(.center)
                             }
                         }
