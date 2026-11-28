@@ -209,20 +209,6 @@ enum PatchProjectLibrary {
         origin: PatchPackageOrigin? = nil,
         fileManager: FileManager = .default
     ) throws {
-        let authorCopy = isAuthorCopy(
-            packageID: summary.packageID,
-            fileManager: fileManager
-        )
-        if let occupiedPath = overlappingTargetPath(
-            in: decoded.project,
-            excludingPackageID: summary.packageID,
-            fileManager: fileManager
-        ) {
-            if decoded.project.isPrivate, !authorCopy {
-                throw PatchPackageError.privateOperationFailed
-            }
-            throw PatchPackageError.targetOccupied(occupiedPath)
-        }
         let previousData = try existingURL.map { try readPackage(at: $0) }
         let originURL = try originFileURL(
             packageID: summary.packageID,
@@ -307,6 +293,15 @@ enum PatchProjectLibrary {
             fileManager: fileManager
         ), fileManager.fileExists(atPath: marker.path) {
             try? fileManager.removeItem(at: marker)
+        }
+    }
+
+    static func deleteAllStoredPackages(
+        fileManager: FileManager = .default
+    ) throws {
+        let items = load(fileManager: fileManager)
+        for item in items {
+            try delete(item, fileManager: fileManager)
         }
     }
 
