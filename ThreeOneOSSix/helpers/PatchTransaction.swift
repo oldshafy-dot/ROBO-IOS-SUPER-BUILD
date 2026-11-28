@@ -411,11 +411,7 @@ enum PatchTransaction {
                 fileManager: fileManager
             )
 
-            try withCurrentStateRecovery(
-                resolved,
-                transactionDirectory: transactionDirectory,
-                fileManager: fileManager
-            ) {
+            let restoreOperation = {
                 for (index, item) in resolved.reversed().enumerated() {
                     try beforeWrite?(index)
                     if item.record.originalExisted {
@@ -429,6 +425,21 @@ enum PatchTransaction {
                 }
                 journal.status = .restored
                 try writeJournal(journal, to: receipt.journalURL)
+            }
+
+            // An explicit "Restore Anyway" confirmation means the user has
+            // accepted changed targets. Skip the expensive extra recovery
+            // snapshot in that path; the journal remains .applied until all
+            // restore writes finish, so a failed restore can be retried.
+            if allowChangedTargets {
+                try restoreOperation()
+            } else {
+                try withCurrentStateRecovery(
+                    resolved,
+                    transactionDirectory: transactionDirectory,
+                    fileManager: fileManager,
+                    operation: restoreOperation
+                )
             }
 
             removeEmptyCreatedDirectories(createdDirectoryURLs, fileManager: fileManager)
