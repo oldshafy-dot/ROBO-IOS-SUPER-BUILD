@@ -282,6 +282,23 @@ final class PatchProjectStore: ObservableObject {
         unlockErrorKey = nil
     }
 
+    @discardableResult
+    func deleteAllStoredPackages() -> Bool {
+        guard !isBusy else { return false }
+
+        do {
+            try PatchProjectLibrary.deleteAllStoredPackages()
+            reload()
+            return true
+        } catch let error as PatchPackageError {
+            present(error)
+            return false
+        } catch {
+            present(.invalidProject)
+            return false
+        }
+    }
+
     func delete(_ item: PatchLibraryItem) {
         do {
             try PatchProjectLibrary.delete(item)
