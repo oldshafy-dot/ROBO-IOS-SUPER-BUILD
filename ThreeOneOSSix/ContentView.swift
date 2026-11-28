@@ -452,14 +452,14 @@ private struct FunctionsView: View {
                             title: "Free Fire",
                             subtitle: "Online injectors",
                             category: "free_fire_india",
-                            iconName: "freefire"
+                            iconName: "freefire.jpeg"
                         )
 
                         OnlineAppSelectionCard(
                             title: "Free Fire Max",
                             subtitle: "Online injectors",
                             category: "pubg_mobile",
-                            iconName: "freefiremax"
+                            iconName: "freefiremax.jpeg"
                         )
                     }
                     .padding(.horizontal, 16)
