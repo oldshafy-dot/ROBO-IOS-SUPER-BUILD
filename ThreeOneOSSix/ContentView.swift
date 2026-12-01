@@ -28,12 +28,16 @@ private struct LicenseResponse: Decodable {
     let expiresAt: String?
     let deviceLimit: Int?
     let linkedDevices: Int?
+    let devicesUsed: Int?
+    let code: String?
 
     enum CodingKeys: String, CodingKey {
         case success, valid, status
         case expiresAt = "expires_at"
         case deviceLimit = "device_limit"
         case linkedDevices = "linked_devices"
+        case devicesUsed = "devices_used"
+        case code
     }
 }
 
@@ -80,14 +84,15 @@ private enum AIMCoreAPI {
 
         let decoded = try? JSONDecoder().decode(LicenseResponse.self, from: data)
         let status = decoded?.status?.lowercased() ?? ""
+        let code = decoded?.code?.lowercased() ?? ""
 
-        if status == "device_limit_exceeded" || status == "device_limit_reached" {
+        if code == "device_limit" || status == "device_limit_exceeded" || status == "device_limit_reached" || status == "denied" {
             throw AIMCoreAuthError.deviceLimit
         }
-        if status == "invalid" {
+        if code == "not_found" || status == "invalid" {
             throw AIMCoreAuthError.invalidKey
         }
-        if status == "expired" {
+        if code == "expired" || status == "expired" {
             throw AIMCoreAuthError.expired
         }
         if status == "banned" {
@@ -282,10 +287,7 @@ private struct AIMCoreKeyView: View {
                         .font(.system(.body, design: .monospaced))
                         .padding(15)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16)
-                                .stroke(.white.opacity(0.18), lineWidth: 0.8)
-                        )
+                        
                 }
 
                 Button {
@@ -312,10 +314,7 @@ private struct AIMCoreKeyView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(.white.opacity(0.25), lineWidth: 0.9)
-                    )
+                    
                 }
                 .disabled(loading)
 
@@ -399,7 +398,7 @@ private struct AIMCoreHomeView: View {
                                 .font(.system(.headline, design: .monospaced))
 
                             if let date = parsedDate {
-                                Text("Expires: (date.formatted(date: .long, time: .shortened))")
+                                Text("Expires: \\(date.formatted(date: .long, time: .shortened))")
                                     .font(.footnote)
                                     .foregroundStyle(.white.opacity(0.62))
                             }
@@ -442,7 +441,7 @@ private struct AIMCoreHomeView: View {
         let hours = (seconds % 86400) / 3600
         let minutes = (seconds % 3600) / 60
         let secs = seconds % 60
-        return "(days) DAYS · (hours) HOURS · (minutes) MIN · (secs) SEC"
+        return "\\(days) DAYS · \\(hours) HOURS · \\(minutes) MIN · \\(secs) SEC"
     }
 }
 
@@ -454,10 +453,7 @@ private struct GlassPanel<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(.white.opacity(0.16), lineWidth: 0.8)
-            )
+            
     }
 }
 
