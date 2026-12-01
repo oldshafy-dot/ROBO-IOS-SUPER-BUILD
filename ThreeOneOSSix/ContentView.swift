@@ -1998,3 +1998,379 @@ private enum RoboAPI {    static let baseURL = URL(string: "https://shafayauth.l
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let deviceID = await UIDevice.current.identifierForVendor?.uuidString ?? ""
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "key": trimmedKey,
+            "device_id": deviceID,
+            "product_identifier": "freefire"
+        ])
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if http.statusCode == 403 || (object?["error"] as? String) == "device_limit_reached" {
+            throw RoboAPIError.server("Key is already bound to another device.")
+        }
+
+        guard (200..<300).contains(http.statusCode) else {
+            let message = firstString(object, keys: ["message", "error", "detail"])
+            throw RoboAPIError.server(message ?? "License verification failed.")
+        }
+
+        guard object?["success"] as? Bool == true else {
+            let message = firstString(object, keys: ["message", "error", "detail"])
+            throw RoboAPIError.server(message ?? "License verification failed.")
+        }
+
+        let status = firstString(object, keys: ["status"])?.lowercased() ?? ""
+        guard status.isEmpty || status == "active" || status == "valid" else {
+            throw RoboAPIError.server("License is not active.")
+        }
+
+        let expiresAt = firstString(object, keys: ["expires_at", "expiresAt"]) ?? ""
+        let maskedKey = maskLicenseKey(trimmedKey)
+
+        return ActivationResult(
+            maskedKey: maskedKey,
+            expiresAt: expiresAt,
+            accessToken: nil,
+            refreshToken: nil,
+            updateRequired: false,
+            updateName: "",
+            updateVersion: "",
+            updateURL: nil
+        )
+    }
+
+    private static func maskLicenseKey(_ key: String) -> String {
+        let parts = key.split(separator: "-").map(String.init)
+        guard parts.count >= 2 else {
+            return key.count > 8 ? String(key.prefix(4)) + "••••" + String(key.suffix(4)) : key
+        }
+        return parts.enumerated().map { index, part in
+            index == 0 || index == parts.count - 1 ? part : String(repeating: "•", count: part.count)
+        }.joined(separator: "-")
+    }
+
+    private static func firstString(
+        _ dictionary: [String: Any]?,
+        keys: [String]
+    ) -> String? {
+        guard let dictionary else { return nil }
+        for key in keys {
+            guard let value = dictionary[key] else { continue }
+            if let string = value as? String {
+                let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            if let number = value as? NSNumber {
+                return number.stringValue
+            }
+        }
+        return nil
+    }
+
+    private static func firstBool(
+        _ dictionary: [String: Any]?,
+        keys: [String]
+    ) -> Bool? {
+        guard let dictionary else { return nil }
+        for key in keys {
+            guard let value = dictionary[key] else { continue }
+            if let bool = value as? Bool { return bool }
+            if let number = value as? NSNumber { return number.boolValue }
+            if let string = value as? String {
+                switch string.lowercased() {
+                case "true", "1", "yes", "required": return true
+                case "false", "0", "no", "none": return false
+                default: break
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func makeRequest(
+        path: String,
+        authenticated: Bool = false
+    ) -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.setValue(productHeaderValue, forHTTPHeaderField: "x-vita-product")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        if authenticated,
+           let token = UserDefaults.standard.string(forKey: "robo.accessToken"),
+           !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        return request
+    }
+
+    private static func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let data = try await sendData(request)
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw RoboAPIError.invalidResponse
+        }
+    }
+
+    private static func sendData(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        guard let http = response as? HTTPURLResponse else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        guard (200..<300).contains(http.statusCode) else {
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let error = object["error"] as? String, !error.isEmpty {
+                    throw RoboAPIError.server(error)
+                }
+                if let message = object["message"] as? String, !message.isEmpty {
+                    throw RoboAPIError.server(message)
+                }
+                if let detail = object["detail"] as? String, !detail.isEmpty {
+                    throw RoboAPIError.server(detail)
+                }
+            }
+
+            throw RoboAPIError.server("HTTP \(http.statusCode)")
+        }
+
+        return data
+    }
+}
+
+private struct RoboOnlinePackage: Identifiable, Hashable {
+    let id: String
+    let appName: String
+    let name: String
+    let description: String
+    let version: String
+    let bundleID: String?
+    let category: String
+
+    init(
+        id: String,
+        appName: String,
+        name: String,
+        description: String,
+        version: String,
+        bundleID: String?,
+        category: String = ""
+    ) {
+        self.id = id
+        self.appName = appName
+        self.name = name
+        self.description = description
+        self.version = version
+        self.bundleID = bundleID
+        self.category = category
+    }
+}
+
+
+@MainActor
+private final class RoboOnlineContentStore: ObservableObject {
+    @Published private(set) var packages: [RoboOnlinePackage] = []
+    @Published private(set) var isLoading = false
+    @Published private(set) var errorMessage: String?
+
+    private var didRefresh = false
+
+    func refreshIfNeeded() {
+        guard !didRefresh else { return }
+        didRefresh = true
+        refresh()
+    }
+
+    func refresh() {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+
+        Task {
+            do {
+                let normal = try await Self.fetchOptions(category: "free_fire_india")
+                let max = try await Self.fetchOptions(category: "pubg_mobile")
+                let packages = Self.makePackages(normal: normal, max: max)
+
+                await MainActor.run {
+                    self.packages = packages
+                    self.isLoading = false
+                    if packages.isEmpty {
+                        self.errorMessage = "No available patches were returned by the server."
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private struct PatchOption {
+        let id: String
+        let category: String
+        let name: String
+        let description: String
+        let available: Bool
+        let hasFile: Bool
+    }
+
+    private static func fetchOptions(category: String) async throws -> [PatchOption] {
+        guard let url = URL(string: "https://shafayauth.lovable.app/api/public/v1/patch/options?category=\(category)") else {
+            throw RoboAPIError.invalidResponse
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw RoboAPIError.server("Patch options request failed.")
+        }
+
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let categories = root["categories"] as? [[String: Any]] else {
+            throw RoboAPIError.invalidResponse
+        }
+
+        var result: [PatchOption] = []
+        for categoryObject in categories {
+            let categoryName = (categoryObject["category"] as? String) ?? category
+            let options = (categoryObject["options"] as? [[String: Any]]) ?? []
+            for option in options {
+                guard let id = option["id"] as? String,
+                      let name = option["name"] as? String else { continue }
+                result.append(
+                    PatchOption(
+                        id: id,
+                        category: categoryName,
+                        name: name,
+                        description: option["description"] as? String ?? "",
+                        available: option["available"] as? Bool ?? false,
+                        hasFile: option["has_file"] as? Bool ?? false
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    private static func makePackages(normal: [PatchOption], max: [PatchOption]) -> [RoboOnlinePackage] {
+        let normalPackages = normal.filter { $0.available && $0.hasFile }.map {
+            RoboOnlinePackage(
+                id: $0.id,
+                appName: "Free Fire Normal",
+                name: $0.name,
+                description: $0.description,
+                version: "",
+                bundleID: nil
+            )
+        }
+
+        let maxPackages = max.filter { $0.available && $0.hasFile }.map {
+            RoboOnlinePackage(
+                id: $0.id,
+                appName: "Free Fire MAX",
+                name: $0.name,
+                description: $0.description,
+                version: "",
+                bundleID: nil
+            )
+        }
+
+        return normalPackages + maxPackages
+    }
+}
+
+private enum RoboAPIError: LocalizedError {
+    case invalidResponse
+    case invalidChallenge
+    case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse:
+            return "The server returned an invalid response."
+        case .invalidChallenge:
+            return "The activation server returned an invalid challenge."
+        case .server(let message):
+            return message
+        }
+    }
+}
+
+private struct RoboBottomBarButton: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 19, weight: .semibold))
+
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(isSelected ? RoboTheme.red : Color.white.opacity(0.88))
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct RoboAppIconResourceView: View {
+    let resourceName: String
+
+    var body: some View {
+        Group {
+            if let image = loadImage() {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "app.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(RoboTheme.red)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 0.6)
+        )
+    }
+
+    private func loadImage() -> UIImage? {
+        let ns = resourceName as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension.isEmpty ? nil : ns.pathExtension
+
+        if let url = Bundle.main.url(forResource: base, withExtension: ext) {
+            return UIImage(contentsOfFile: url.path)
+        }
+
+        if let url = Bundle.main.url(forResource: resourceName, withExtension: nil) {
+            return UIImage(contentsOfFile: url.path)
+        }
+
+        return nil
+    }
+}
